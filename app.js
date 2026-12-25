@@ -467,12 +467,27 @@ form.addEventListener("submit", async event => {
   checkWTVStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
-function updateNotificationsLabel() {
+async function updateNotificationsLabel() {
   const label = document.getElementById("notificationsLabel");
-  if (!("Notification" in window)) label.textContent = "Не поддерживаются";
-  else if (Notification.permission === "granted") label.textContent = "Уведомления включены";
-  else if (Notification.permission === "denied") label.textContent = "Разреши в настройках браузера";
-  else label.textContent = "Уведомления";
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    label.textContent = "Включить уведомления";
+    return;
+  }
+  if (Notification.permission === "denied") {
+    label.textContent = "Разреши уведомления в браузере";
+    return;
+  }
+  if (Notification.permission !== "granted") {
+    label.textContent = "Включить уведомления";
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("./");
+    const subscription = registration ? await registration.pushManager.getSubscription() : null;
+    label.textContent = subscription ? "Уведомления включены" : "Включить уведомления";
+  } catch {
+    label.textContent = "Включить уведомления";
+  }
 }
 const PUSH_FUNCTION_URL = SUPABASE_URL + "/functions/v1/streamhub-push";
 const VAPID_PUBLIC_KEY = "BPtfbscRlYapKXWStNIl7L6XerypeKOmqBXbE5juPz5XjYDc4lKTindOFnsdZUyZu28B2u_22x1diGPN6NF8_LU";
@@ -522,7 +537,7 @@ async function enablePushNotifications() {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Не удалось сохранить Push-подписку");
-    label.textContent = "Push-уведомления включены";
+    label.textContent = "Уведомления включены";
   } catch (error) {
     console.error("Push subscription failed:", error);
     label.textContent = "Ошибка Push: " + error.message;
