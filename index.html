@@ -17,14 +17,13 @@
         <span>stream<span class="brand-accent">hub</span></span>
       </a>
       <div class="topbar-right">
-        <span id="kickProfile" class="kick-profile hidden"></span>
-        <button class="button button-kick" id="kickLoginButton" type="button">Войти через Kick</button>
-        <button class="button button-kick hidden" id="kickLogoutButton" type="button">Выйти</button>
-        <span class="sync-indicator"><i></i> <span id="connectionLabel">Подключение к базе…</span></span>
-        <button class="button button-quiet" id="notificationsButton" type="button">
+        <button class="button button-quiet hidden" id="notificationsButton" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
-          <span id="notificationsLabel">Уведомления</span>
+          <span id="notificationsLabel">Включить уведомления</span>
         </button>
+        <span id="kickProfile" class="kick-profile hidden"></span>
+        <button class="button button-kick hidden" id="kickLogoutButton" type="button">Выйти</button>
+        <button class="button button-kick" id="kickLoginButton" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 3h6v6h2V6h3V3h5v6h-3v3h-3v3h3v3h3v3h-6v-3h-2v3H6V3z"/></svg>Войти через Kick</button>
       </div>
     </header>
 
@@ -70,7 +69,7 @@
           </div>
         </div>
 
-        <div class="list-meta"><span id="resultsLabel">0 каналов</span><span class="status-legend"><i></i> Статус ещё не подключён</span></div>
+        <div class="list-meta"><span id="resultsLabel">0 каналов</span></div>
         <div class="streamer-grid" id="streamerGrid"></div>
         <div class="empty-state" id="emptyState">
           <div class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M8 11h6M11 8v6"/></svg></div>
