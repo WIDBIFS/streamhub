@@ -311,10 +311,18 @@ function renderMultiStream() {
   if (!root || !count) return;
   const selected = multiStreamIds.map(id => channels.find(channel => String(channel.id) === id)).filter(Boolean);
   count.textContent = selected.length + (selected.length === 1 ? " стрим" : selected.length < 5 ? " стрима" : " стримов");
+  const renderedIds = Array.from(root.children, card => card.dataset.channelId);
+  const selectedIds = selected.map(channel => String(channel.id));
+  if (renderedIds.length === selectedIds.length && renderedIds.every((id, index) => id === selectedIds[index])) {
+    document.getElementById("multiStreamEmpty").classList.toggle("hidden", selected.length > 0);
+    root.classList.toggle("hidden", selected.length === 0);
+    return;
+  }
   root.replaceChildren();
   selected.forEach(channel => {
     const card = document.createElement("article");
     card.className = "multi-stream-card";
+    card.dataset.channelId = String(channel.id);
     card.draggable = true;
     card.addEventListener("dragstart", event => {
       event.dataTransfer.setData("text/plain", String(channel.id));
