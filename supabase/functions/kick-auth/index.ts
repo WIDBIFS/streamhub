@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
       await Promise.all(urls.map(async (value: string) => {
         try {
           const channelUrl = new URL(value);
-          const path = channelUrl.pathname.replace(/\\/$/, "");
+          const path = channelUrl.pathname.endsWith("/") ? channelUrl.pathname.slice(0, -1) : channelUrl.pathname;
           const parts = path.split("/").filter(Boolean);
           if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(channelUrl.hostname.toLowerCase())
             || !(parts.length === 1 && parts[0].startsWith("@") || parts.length === 2 && ["channel", "c", "user"].includes(parts[0]))) {
@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
             return;
           }
 
-          const liveUrl = new URL(channelUrl.pathname.replace(/\\/$/, "") + "/live", "https://www.youtube.com");
+          const liveUrl = new URL(path + "/live", "https://www.youtube.com");
           const page = await fetch(liveUrl, {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
           });
           if (!page.ok) throw new Error("YouTube HTTP " + page.status);
           const html = await page.text();
-          if (!html || /consent\\.youtube\\.com|captcha|unusual traffic/i.test(html.slice(0, 12000))) {
+          if (!html || /consent|captcha|unusual traffic/i.test(html.slice(0, 12000))) {
             throw new Error("YouTube returned a consent or verification page");
           }
 
