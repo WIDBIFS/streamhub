@@ -27,8 +27,10 @@ Deno.serve(async (req) => {
       await Promise.all(urls.map(async (value: string) => {
         try {
           const channelUrl = new URL(value);
+          const path = channelUrl.pathname.replace(/\\/$/, "");
+          const parts = path.split("/").filter(Boolean);
           if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(channelUrl.hostname.toLowerCase())
-            || !/^\\/(?:@[^/]+|channel\\/[^/]+|c\\/[^/]+|user\\/[^/]+)\\/?$/i.test(channelUrl.pathname)) {
+            || !(parts.length === 1 && parts[0].startsWith("@") || parts.length === 2 && ["channel", "c", "user"].includes(parts[0]))) {
             statuses[value] = "error";
             return;
           }
@@ -51,7 +53,7 @@ Deno.serve(async (req) => {
             || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i);
           if (!canonical?.[1]) throw new Error("YouTube canonical URL not found");
           const canonicalUrl = new URL(canonical[1], "https://www.youtube.com");
-          statuses[value] = /\\/watch$/i.test(canonicalUrl.pathname) && canonicalUrl.searchParams.has("v")
+          statuses[value] = canonicalUrl.pathname === "/watch" && canonicalUrl.searchParams.has("v")
             ? "online"
             : "offline";
         } catch (error) {
