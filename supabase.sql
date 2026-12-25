@@ -7,7 +7,7 @@ create table if not exists public.channels (
   owner_kick_id text not null,
   name text not null check (char_length(name) between 1 and 60),
   url text not null check (url ~* '^https?://'),
-  platform text not null check (platform in ('Twitch', 'Kick', 'YouTube', 'W.TV')),
+  platform text not null check (platform in ('Twitch', 'Kick')),
   created_at timestamptz not null default now(),
   unique (owner_kick_id, url)
 );
