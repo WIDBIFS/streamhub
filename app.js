@@ -167,7 +167,7 @@ async function checkTwitchStatuses() {
 function getKickSlug(channel) {
   try {
     const url = new URL(channel.url);
-    if (!/(^|\\.)kick\\.com$/i.test(url.hostname)) return null;
+    if (!["kick.com", "www.kick.com"].includes(url.hostname.toLowerCase())) return null;
     return url.pathname.split("/").filter(Boolean)[0]?.toLowerCase() || null;
   } catch {
     return null;
