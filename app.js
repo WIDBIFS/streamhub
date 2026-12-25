@@ -217,11 +217,15 @@ function render() {
     const status = document.createElement("span");
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
+    const displayedStatus = channelStatus === "checking"
+      ? lastConfirmedStatuses.get(String(channel.id))
+      : channelStatus;
     if (["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) {
-      status.textContent = channelStatus === "offline" ? "Не в эфире"
-        : channelStatus === "error" ? "Ошибка проверки"
-        : "В эфире";
-      status.dataset.status = channelStatus === "offline" || channelStatus === "error" ? channelStatus : "online";
+      status.textContent = displayedStatus === "online" ? "В эфире"
+        : displayedStatus === "offline" ? "Не в эфире"
+        : displayedStatus === "error" ? "Ошибка проверки"
+        : "Не проверяется";
+      status.dataset.status = displayedStatus || "unsupported";
     } else {
       status.textContent = "Не проверяется";
       status.dataset.status = "unsupported";
