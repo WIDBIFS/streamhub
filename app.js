@@ -218,7 +218,7 @@ async function checkKickStatuses() {
 function isYouTubeChannelUrl(value) {
   try {
     const url = new URL(value);
-    const path = url.pathname.replace(/\\/$/, "");
+    const path = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : url.pathname;
     const parts = path.split("/").filter(Boolean);
     return ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())
       && (parts.length === 1 && parts[0].startsWith("@") || parts.length === 2 && ["channel", "c", "user"].includes(parts[0]));
