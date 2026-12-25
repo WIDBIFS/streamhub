@@ -125,7 +125,12 @@ Deno.serve(async (req) => {
     }
 
     if (action === "public_stats") {
-      const rows = await db("channels?select=platform,url");
+      const rows = await db("channels?select=platform,url,owner_kick_id");
+      const pushRows = await db("streamhub_push_subscriptions?select=owner_kick_id");
+      const userIds = new Set<string>();
+      for (const row of [...(Array.isArray(rows) ? rows : []), ...(Array.isArray(pushRows) ? pushRows : [])]) {
+        if (typeof row?.owner_kick_id === "string" && row.owner_kick_id) userIds.add(row.owner_kick_id);
+      }
       const unique = new Map<string, { platform: string; slug: string }>();
       for (const row of Array.isArray(rows) ? rows : []) {
         if (typeof row?.platform !== "string" || typeof row?.url !== "string") continue;
@@ -170,7 +175,7 @@ Deno.serve(async (req) => {
         }
       }));
       online += twitchResults.filter(Boolean).length;
-      return json({ streamers: channels.length, online });
+      return json({ users: userIds.size, streamers: channels.length, online });
     }
 
     if (action === "refresh_kick_token") {
