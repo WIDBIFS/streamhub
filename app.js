@@ -128,9 +128,8 @@ function render() {
     avatarImage.src = "https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug);
     avatarImage.onerror = () => {
       avatarImage.onerror = null;
-      avatarImage.src = channel.platform === "W.TV"
-        ? "https://www.google.com/s2/favicons?domain=w.tv&sz=128"
-        : "https://cdn.simpleicons.org/" + (provider === "youtube" ? "youtube" : provider);
+      const platformHost = platformDomains[channel.platform];
+      avatarImage.src = "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(platformHost) + "&sz=128";
     };
     avatar.append(avatarImage);
     const info = document.createElement("div");
