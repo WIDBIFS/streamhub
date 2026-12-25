@@ -8,6 +8,7 @@ let remoteReady = false;
 const channelStatuses = new Map();
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
+let youtubeCheckTimer = null;
 
 const grid = document.getElementById("streamerGrid");
 const emptyState = document.getElementById("emptyState");
@@ -62,6 +63,7 @@ async function loadRemoteChannels() {
   render();
   checkTwitchStatuses();
   checkKickStatuses();
+  checkYouTubeStatuses();
 }
 function safeUrl(value) {
   try {
@@ -94,7 +96,7 @@ function render() {
     const status = document.createElement("span");
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
-    if (channel.platform === "Twitch" || channel.platform === "Kick") {
+    if (["Twitch", "Kick", "YouTube"].includes(channel.platform)) {
       status.textContent = channelStatus === "online" ? "В эфире"
         : channelStatus === "offline" ? "Не в эфире"
         : channelStatus === "error" ? "Ошибка проверки"
@@ -118,7 +120,7 @@ function render() {
     grid.append(card);
   });
   document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
+  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick", "YouTube"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
@@ -213,6 +215,48 @@ async function checkKickStatuses() {
   if (!kickCheckTimer) kickCheckTimer = setInterval(checkKickStatuses, 60000);
 }
 
+function isYouTubeChannelUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())
+      && /^\\/(?:@[^/]+|channel\\/[^/]+|c\\/[^/]+|user\\/[^/]+)\\/?$/i.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+async function checkYouTubeStatuses() {
+  const youtubeChannels = channels.filter(channel => channel.platform === "YouTube");
+  const valid = youtubeChannels.filter(channel => isYouTubeChannelUrl(channel.url));
+  youtubeChannels.filter(channel => !isYouTubeChannelUrl(channel.url))
+    .forEach(channel => channelStatuses.set(String(channel.id), "error"));
+  valid.forEach(channel => channelStatuses.set(String(channel.id), "checking"));
+  if (valid.length) {
+    try {
+      const response = await fetch(KICK_FUNCTION_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + SUPABASE_KEY
+        },
+        body: JSON.stringify({ action: "check_youtube_statuses", urls: valid.map(channel => channel.url) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "YouTube status request failed");
+      for (const channel of valid) {
+        const status = result.statuses?.[channel.url];
+        channelStatuses.set(String(channel.id), status === "online" ? "online" : status === "offline" ? "offline" : "error");
+      }
+    } catch (error) {
+      console.error("YouTube status check failed:", error);
+      valid.forEach(channel => channelStatuses.set(String(channel.id), "error"));
+    }
+  }
+  render();
+  if (!youtubeCheckTimer) youtubeCheckTimer = setInterval(checkYouTubeStatuses, 60000);
+}
+
 function openDialog() {
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
@@ -268,6 +312,7 @@ form.addEventListener("submit", async event => {
   render();
   checkTwitchStatuses();
   checkKickStatuses();
+  checkYouTubeStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
 document.getElementById("notificationsButton").addEventListener("click", async () => {
