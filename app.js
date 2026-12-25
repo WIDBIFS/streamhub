@@ -153,6 +153,7 @@ function safeUrl(value) {
   } catch { return null; }
 }
 async function loadPublicStats() {
+  if (localStorage.getItem(KICK_SESSION_KEY)) return;
   try {
     const response = await fetch(KICK_FUNCTION_URL, {
       method: "POST",
@@ -163,10 +164,14 @@ async function loadPublicStats() {
     const result = await response.json();
     if (!localStorage.getItem(KICK_SESSION_KEY)) {
       document.getElementById("totalCount").textContent = Number.isFinite(result.streamers) ? result.streamers : "—";
+      document.getElementById("onlineCount").textContent = Number.isFinite(result.online) ? result.online : "—";
     }
   } catch (error) {
     console.error("Public streamer stats failed:", error);
-    if (!localStorage.getItem(KICK_SESSION_KEY)) document.getElementById("totalCount").textContent = "—";
+    if (!localStorage.getItem(KICK_SESSION_KEY)) {
+      document.getElementById("totalCount").textContent = "—";
+      document.getElementById("onlineCount").textContent = "—";
+    }
   }
 }
 
@@ -266,7 +271,7 @@ function render() {
       return displayedStatus === "online";
     }).length;
   }
-  document.getElementById("onlineStat").classList.toggle("hidden", !loggedInForStats);
+  document.getElementById("onlineStat").classList.remove("hidden");
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   renderMultiStream();
@@ -658,6 +663,8 @@ const KICK_CLIENT_ID = "01MAQ75M64GPGBTX4G2XVPT0FC";
 const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
 const KICK_AUTH_URL = "https://id.kick.com/oauth/authorize";
 const KICK_FUNCTION_URL = SUPABASE_URL + "/functions/v1/kick-auth";
+loadPublicStats();
+setInterval(loadPublicStats, 60000);
 loadPublicStats();
 const KICK_PROFILE_KEY = "streamhub.kick.profile.v1";
 const KICK_SESSION_KEY = "streamhub.kick.session.v1";
