@@ -93,6 +93,9 @@ Deno.serve(async (req) => {
         profile_picture: user.profile_picture,
         email: user.email ?? null,
       },
+      access_token: tokenData.access_token,
+      refresh_token: tokenData.refresh_token,
+      expires_in: tokenData.expires_in,
     }, 200);
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Unexpected error" }, 500);
