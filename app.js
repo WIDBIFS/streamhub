@@ -126,7 +126,7 @@ function render() {
 function getTwitchLogin(channel) {
   try {
     const url = new URL(channel.url);
-    if (!/(^|\\.)twitch\\.tv$/i.test(url.hostname)) return null;
+    if (!/(^|\.)twitch\.tv$/i.test(url.hostname)) return null;
     return url.pathname.split("/").filter(Boolean)[0]?.toLowerCase() || null;
   } catch {
     return null;
