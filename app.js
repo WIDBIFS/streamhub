@@ -475,7 +475,7 @@ function updateNotificationsLabel() {
   else label.textContent = "Уведомления";
 }
 const PUSH_FUNCTION_URL = SUPABASE_URL + "/functions/v1/streamhub-push";
-const VAPID_PUBLIC_KEY = "BPtfbscRlYapKXWStNIl7L6XerypeKOmqBXbE5juPz5XjYDc4lKTindNsdZUyZu28B2u_22x1diGPN6NF8_LU";
+const VAPID_PUBLIC_KEY = "BPtfbscRlYapKXWStNIl7L6XerypeKOmqBXbE5juPz5XjYDc4lKTindOFnsdZUyZu28B2u_22x1diGPN6NF8_LU";
 function urlBase64ToUint8Array(value) {
   const padding = "=".repeat((4 - value.length % 4) % 4);
   const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
