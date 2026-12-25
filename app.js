@@ -171,7 +171,6 @@ async function loadPublicStats() {
     document.getElementById("userCount").textContent = "—";
   }
 }
-loadPublicStats();
 
 function render() {
   const query = searchInput.value.trim().toLocaleLowerCase("ru");
@@ -610,6 +609,7 @@ const KICK_CLIENT_ID = "01MAQ75M64GPGBTX4G2XVPT0FC";
 const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
 const KICK_AUTH_URL = "https://id.kick.com/oauth/authorize";
 const KICK_FUNCTION_URL = SUPABASE_URL + "/functions/v1/kick-auth";
+loadPublicStats();
 const KICK_PROFILE_KEY = "streamhub.kick.profile.v1";
 const KICK_SESSION_KEY = "streamhub.kick.session.v1";
 const kickLoginButton = document.getElementById("kickLoginButton");
