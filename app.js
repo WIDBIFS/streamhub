@@ -5,6 +5,7 @@ let channels = [];
 let activePlatform = "all";
 let remoteReady = false;
 const channelStatuses = new Map();
+const channelAvatars = new Map();
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
 let youtubeCheckTimer = null;
@@ -60,6 +61,26 @@ async function kickApi(action, payload = {}) {
   if (!response.ok) throw new Error(result.error || "Ошибка запроса");
   return result;
 }
+async function loadChannelAvatars() {
+  const targets = channels.filter(channel => ["Kick", "YouTube", "W.TV"].includes(channel.platform));
+  if (!targets.length) return;
+  try {
+    const response = await fetch(KICK_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+      body: JSON.stringify({ action: "channel_avatars", channels: targets.map(channel => ({ url: channel.url, platform: channel.platform })) })
+    });
+    if (!response.ok) throw new Error("Avatar lookup failed: " + response.status);
+    const result = await response.json();
+    for (const [url, picture] of Object.entries(result.avatars || {})) {
+      if (typeof picture === "string" && picture.startsWith("https://")) channelAvatars.set(url, picture);
+    }
+    render();
+  } catch (error) {
+    console.error("Channel avatar lookup failed:", error);
+  }
+}
+
 async function loadRemoteChannels() {
   const session = (() => { try { return JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch { return null; } })();
   if (!session?.access_token) {
@@ -81,6 +102,7 @@ async function loadRemoteChannels() {
     document.getElementById("connectionLabel").textContent = "Ошибка загрузки списка";
   }
   render();
+  loadChannelAvatars();
   checkTwitchStatuses();
   checkKickStatuses();
   checkYouTubeStatuses();
@@ -125,7 +147,7 @@ function render() {
     const avatarProviders = { Twitch: "twitch", Kick: "kick", YouTube: "youtube", "W.TV": "wtv" };
     const provider = avatarProviders[channel.platform];
     const platformDomains = { Twitch: "twitch.tv", Kick: "kick.com", YouTube: "youtube.com", "W.TV": "w.tv" };
-    avatarImage.src = "https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug);
+    avatarImage.src = channelAvatars.get(channel.url) || ("https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug));
     avatarImage.onerror = () => {
       avatarImage.remove();
       const marks = {
