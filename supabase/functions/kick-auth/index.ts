@@ -19,6 +19,49 @@ Deno.serve(async (req) => {
 
     if (!clientId || !clientSecret) return json({ error: "Kick secrets are not configured in Supabase" }, 500);
 
+    if (body.action === "check_youtube_statuses") {
+      const urls = Array.isArray(body.urls) ? [...new Set(body.urls.filter((value: unknown) => typeof value === "string" && value.length <= 500))].slice(0, 50) : [];
+      if (!urls.length) return json({ statuses: {} });
+
+      const statuses: Record<string, string> = {};
+      await Promise.all(urls.map(async (value: string) => {
+        try {
+          const channelUrl = new URL(value);
+          if (!["youtube.com", "www.youtube.com", "m.youtube.com"].includes(channelUrl.hostname.toLowerCase())
+            || !/^\\/(?:@[^/]+|channel\\/[^/]+|c\\/[^/]+|user\\/[^/]+)\\/?$/i.test(channelUrl.pathname)) {
+            statuses[value] = "error";
+            return;
+          }
+
+          const liveUrl = new URL(channelUrl.pathname.replace(/\\/$/, "") + "/live", "https://www.youtube.com");
+          const page = await fetch(liveUrl, {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+              "Accept-Language": "en-US,en;q=0.9"
+            },
+            redirect: "follow"
+          });
+          if (!page.ok) throw new Error("YouTube HTTP " + page.status);
+          const html = await page.text();
+          if (!html || /consent\\.youtube\\.com|captcha|unusual traffic/i.test(html.slice(0, 12000))) {
+            throw new Error("YouTube returned a consent or verification page");
+          }
+
+          const canonical = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)
+            || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i);
+          if (!canonical?.[1]) throw new Error("YouTube canonical URL not found");
+          const canonicalUrl = new URL(canonical[1], "https://www.youtube.com");
+          statuses[value] = /\\/watch$/i.test(canonicalUrl.pathname) && canonicalUrl.searchParams.has("v")
+            ? "online"
+            : "offline";
+        } catch (error) {
+          statuses[value] = "error";
+          console.error("YouTube channel check failed:", value, error);
+        }
+      }));
+      return json({ statuses }, 200);
+    }
+
     if (body.action === "check_statuses") {
       const slugs = Array.isArray(body.slugs) ? [...new Set(body.slugs.filter((slug: unknown) => typeof slug === "string" && /^[a-zA-Z0-9_-]{1,25}$/.test(slug)))].slice(0, 50) : [];
       if (!slugs.length) return json({ statuses: {} });
