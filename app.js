@@ -304,19 +304,60 @@ document.getElementById("filters").addEventListener("click", event => {
   document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item === button));
   render();
 });
+function detectChannel(value) {
+  const safe = safeUrl(value);
+  if (!safe) return null;
+  const parsed = new URL(safe);
+  const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  let platform = null;
+  let name = "";
+
+  if (host === "twitch.tv") {
+    platform = "Twitch";
+    name = parts[0] || "";
+  } else if (host === "kick.com") {
+    platform = "Kick";
+    name = parts[0] || "";
+  } else if (["youtube.com", "m.youtube.com", "youtu.be"].includes(host)) {
+    if (host === "youtu.be") return null;
+    platform = "YouTube";
+    if (parts[0]?.startsWith("@")) name = parts[0].slice(1);
+    else if (["channel", "c", "user"].includes((parts[0] || "").toLowerCase())) name = parts[1] || "";
+    else return null;
+  } else if (host === "w.tv") {
+    platform = "W.TV";
+    name = parts[0] || "";
+    if (["channel", "channels"].includes(name.toLowerCase())) name = parts[1] || "";
+    if (name.startsWith("@")) name = name.slice(1);
+  } else if (["gosh.tv", "gosh.com"].includes(host)) {
+    platform = "Gosh";
+    name = parts[0] || "";
+  }
+
+  if (!platform || !platforms.includes(platform) || !name) return null;
+  if (platform === "YouTube" && !/^(?:[a-zA-Z0-9_-]{2,}|UC[a-zA-Z0-9_-]{20,})$/.test(name)) return null;
+  if (!/^[a-zA-Z0-9_.-]{1,60}$/.test(name)) return null;
+  return { url: safe, platform, name };
+}
+
 form.addEventListener("submit", async event => {
   event.preventDefault();
-  const data = new FormData(form);
-  const name = String(data.get("name") || "").trim();
-  const url = safeUrl(String(data.get("url") || "").trim());
-  const platform = String(data.get("platform") || "");
-  if (!name || !url || !platforms.includes(platform)) return;
-  if (channels.some(item => item.url.toLowerCase() === url.toLowerCase())) {
-    document.getElementById("streamerUrl").setCustomValidity("Этот канал уже добавлен.");
-    document.getElementById("streamerUrl").reportValidity();
+  const urlInput = document.getElementById("streamerUrl");
+  const urlValue = String(new FormData(form).get("url") || "").trim();
+  const detected = detectChannel(urlValue);
+  if (!detected) {
+    urlInput.setCustomValidity("Не удалось определить платформу или логин по этой ссылке.");
+    urlInput.reportValidity();
     return;
   }
-  document.getElementById("streamerUrl").setCustomValidity("");
+  const { name, url, platform } = detected;
+  if (channels.some(item => item.url.toLowerCase() === url.toLowerCase())) {
+    urlInput.setCustomValidity("Этот канал уже добавлен.");
+    urlInput.reportValidity();
+    return;
+  }
+  urlInput.setCustomValidity("");
   const channel = { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name, url, platform };
   if (remoteReady) {
     try {
