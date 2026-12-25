@@ -65,6 +65,25 @@ async function loadRemoteChannels() {
   checkKickStatuses();
   checkYouTubeStatuses();
 }
+async function deleteChannel(channel) {
+  if (!confirm("Удалить канал «" + channel.name + "»? Он исчезнет из общей ленты для всех посетителей.")) return;
+  try {
+    if (remoteReady) {
+      await supabaseRequest("channels?id=eq." + encodeURIComponent(channel.id), {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" }
+      });
+    }
+    channels = channels.filter(item => String(item.id) !== String(channel.id));
+    channelStatuses.delete(String(channel.id));
+    if (!remoteReady) saveLocalChannels();
+    render();
+  } catch (error) {
+    console.error("Channel delete failed:", error);
+    alert("Не удалось удалить канал. Проверь разрешения DELETE в Supabase.");
+  }
+}
+
 function safeUrl(value) {
   try {
     const url = new URL(value);
@@ -115,7 +134,14 @@ function render() {
     link.rel = "noopener noreferrer";
     link.textContent = "Открыть";
     link.setAttribute("aria-label", "Открыть канал " + channel.name);
-    actions.append(link);
+    const remove = document.createElement("button");
+    remove.className = "icon-button delete-channel";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "Удалить канал";
+    remove.setAttribute("aria-label", "Удалить канал " + channel.name);
+    remove.addEventListener("click", () => deleteChannel(channel));
+    actions.append(link, remove);
     card.append(avatar, info, status, actions);
     grid.append(card);
   });
