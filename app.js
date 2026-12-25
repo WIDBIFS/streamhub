@@ -523,10 +523,40 @@ async function enablePushNotifications() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Не удалось сохранить Push-подписку");
     label.textContent = "Push-уведомления включены";
+    document.getElementById("testPushButton").classList.remove("hidden");
   } catch (error) {
     console.error("Push subscription failed:", error);
     label.textContent = "Ошибка Push: " + error.message;
   }
+}
+async function testPushNotification() {
+  const button = document.getElementById("testPushButton");
+  button.disabled = true;
+  button.textContent = "Отправка…";
+  try {
+    const session = (() => { try { return JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch { return null; } })();
+    if (!session?.access_token) throw new Error("Сначала войди через Kick");
+    const response = await fetch(PUSH_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token },
+      body: JSON.stringify({ action: "test" })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Не удалось отправить тестовый Push");
+    button.textContent = "Push отправлен";
+    setTimeout(() => { button.textContent = "Тест Push"; }, 3000);
+  } catch (error) {
+    console.error("Test Push failed:", error);
+    button.textContent = "Ошибка: " + error.message;
+    setTimeout(() => { button.textContent = "Тест Push"; }, 5000);
+  } finally { button.disabled = false; }
+}
+const testPushButton = document.getElementById("testPushButton");
+testPushButton.addEventListener("click", testPushNotification);
+if ("Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.ready.then(registration => registration.pushManager.getSubscription()).then(subscription => {
+    if (subscription) testPushButton.classList.remove("hidden");
+  }).catch(() => {});
 }
 document.getElementById("notificationsButton").addEventListener("click", enablePushNotifications);
 updateNotificationsLabel();
