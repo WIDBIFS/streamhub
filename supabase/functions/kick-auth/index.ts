@@ -125,8 +125,11 @@ Deno.serve(async (req) => {
     }
 
     if (action === "public_stats") {
-      const rows = await db("channels?select=owner_kick_id");
-      return json({ users: Array.isArray(rows) ? new Set(rows.map((r: any) => r.owner_kick_id).filter(Boolean)).size : 0 });
+      const rows = await db("channels?select=platform,url");
+      const streamers = Array.isArray(rows)
+        ? new Set(rows.filter((r: any) => r?.platform && r?.url).map((r: any) => String(r.platform).toLowerCase() + ":" + String(r.url).replace(/\\/$/, "").toLowerCase())).size
+        : 0;
+      return json({ streamers });
     }
 
     if (action === "refresh_kick_token") {
