@@ -1,38 +1,21 @@
--- StreamHub: общая таблица каналов
+-- StreamHub: private channels owned by a verified Kick account.
+-- Browser clients never access this table directly. The kick-auth Edge Function
+-- verifies the Kick access token and uses the server-side service_role key.
+
 create table if not exists public.channels (
   id uuid primary key default gen_random_uuid(),
+  owner_kick_id text not null,
   name text not null check (char_length(name) between 1 and 60),
-  url text not null unique check (url ~* '^https?://'),
-  platform text not null check (platform in ('Twitch', 'Kick', 'YouTube', 'W.TV', 'Gosh')),
-  created_at timestamptz not null default now()
+  url text not null check (url ~* '^https?://'),
+  platform text not null check (platform in ('Twitch', 'Kick', 'YouTube', 'W.TV')),
+  created_at timestamptz not null default now(),
+  unique (owner_kick_id, url)
 );
+
+create index if not exists channels_owner_created_idx
+  on public.channels (owner_kick_id, created_at desc);
 
 alter table public.channels enable row level security;
 
-grant select, insert on public.channels to anon, authenticated;
-
-drop policy if exists "Channels are visible to everyone" on public.channels;
-create policy "Channels are visible to everyone"
-on public.channels for select
-to anon, authenticated
-using (true);
-
-drop policy if exists "Anyone can submit a channel" on public.channels;
-create policy "Anyone can submit a channel"
-on public.channels for insert
-to anon, authenticated
-with check (
-  char_length(name) between 1 and 60
-  and url ~* '^https?://'
-  and platform in ('Twitch', 'Kick', 'YouTube', 'W.TV', 'Gosh')
-);
-
-
--- Разрешить удаление каналов из публичной общей ленты.
-grant delete on public.channels to anon, authenticated;
-
-drop policy if exists "Anyone can delete a channel" on public.channels;
-create policy "Anyone can delete a channel"
-on public.channels for delete
-to anon, authenticated
-using (true);
+revoke all on public.channels from anon, authenticated;
+grant all on public.channels to service_role;
