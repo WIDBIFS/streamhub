@@ -307,7 +307,7 @@ function getMultiEmbed(channel) {
     const host = url.hostname.toLowerCase().replace(/^www\\./, "");
     const slug = url.pathname.split("/").filter(Boolean)[0];
     if (channel.platform === "Twitch" && host.endsWith("twitch.tv") && slug) {
-      return "https://player.twitch.tv/?channel=" + encodeURIComponent(slug) + "&parent=" + encodeURIComponent(location.hostname) + "&muted=true";
+      return "https://player.twitch.tv/?channel=" + encodeURIComponent(slug) + "&parent=" + encodeURIComponent(location.hostname) + "&autoplay=true&muted=true";
     }
     if (channel.platform === "Kick" && host.endsWith("kick.com") && slug) {
       return "https://player.kick.com/" + encodeURIComponent(slug) + "?muted=true";
