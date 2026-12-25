@@ -466,7 +466,10 @@ async function sha256Base64Url(value) {
 }
 function renderKickProfile() {
   let profile = null;
+  let session = null;
   try { profile = JSON.parse(localStorage.getItem(KICK_PROFILE_KEY) || "null"); } catch {}
+  try { session = JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch {}
+  if (!session?.access_token) profile = null;
   kickLoginButton.classList.toggle("hidden", !!profile);
   kickLogoutButton.classList.toggle("hidden", !profile);
   kickProfile.classList.toggle("hidden", !profile);
