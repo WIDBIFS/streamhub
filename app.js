@@ -218,8 +218,10 @@ async function checkKickStatuses() {
 function isYouTubeChannelUrl(value) {
   try {
     const url = new URL(value);
+    const path = url.pathname.replace(/\\/$/, "");
+    const parts = path.split("/").filter(Boolean);
     return ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())
-      && /^\\/(?:@[^/]+|channel\\/[^/]+|c\\/[^/]+|user\\/[^/]+)\\/?$/i.test(url.pathname);
+      && (parts.length === 1 && parts[0].startsWith("@") || parts.length === 2 && ["channel", "c", "user"].includes(parts[0]));
   } catch {
     return false;
   }
