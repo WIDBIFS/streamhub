@@ -88,14 +88,8 @@
   <dialog id="addDialog" class="modal">
     <form id="addForm" method="dialog">
       <div class="modal-head"><div><div class="eyebrow">НОВЫЙ КАНАЛ</div><h2>Добавить стримера</h2></div><button class="icon-button" id="closeDialog" type="button" aria-label="Закрыть">×</button></div>
-      <label class="field-label" for="streamerName">Имя или название канала</label>
-      <input class="field" id="streamerName" name="name" placeholder="Например, streamer123" required maxlength="60">
       <label class="field-label" for="streamerUrl">Ссылка на канал</label>
       <input class="field" id="streamerUrl" name="url" type="url" placeholder="https://…" required>
-      <label class="field-label" for="streamerPlatform">Платформа</label>
-      <select class="field" id="streamerPlatform" name="platform" required>
-        <option value="Twitch">Twitch</option><option value="Kick">Kick</option><option value="YouTube">YouTube</option><option value="W.TV">W.TV</option><option value="Gosh">Gosh</option>
-      </select>
       <p class="form-note">Канал появится в общей базе и будет виден всем посетителям сайта.</p>
       <div class="modal-actions"><button class="button button-quiet" id="cancelDialog" type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить канал</button></div>
     </form>
