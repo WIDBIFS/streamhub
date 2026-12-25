@@ -127,7 +127,7 @@ Deno.serve(async (req) => {
     if (action === "public_stats") {
       const rows = await db("channels?select=platform,url");
       const streamers = Array.isArray(rows)
-        ? new Set(rows.filter((r: any) => r?.platform && r?.url).map((r: any) => String(r.platform).toLowerCase() + ":" + String(r.url).replace(/\\/$/, "").toLowerCase())).size
+        ? new Set(rows.filter((r: any) => r?.platform && r?.url).map((r: any) => String(r.platform).toLowerCase() + ":" + String(r.url).replace(/\/$/, "").toLowerCase())).size
         : 0;
       return json({ streamers });
     }
