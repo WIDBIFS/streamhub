@@ -381,6 +381,8 @@ function renderMultiStream() {
     card.append(head);
     const embed = getMultiEmbed(channel);
     if (embed) {
+      const player = document.createElement("div");
+      player.className = "multi-stream-player" + (channel.platform === "Kick" ? " kick-player" : "");
       const frame = document.createElement("iframe");
       frame.src = embed;
       frame.title = "Стрим " + channel.name;
@@ -388,7 +390,18 @@ function renderMultiStream() {
       frame.allowFullscreen = true;
       frame.loading = "lazy";
       frame.referrerPolicy = "strict-origin-when-cross-origin";
-      card.append(frame);
+      if (channel.platform === "Kick") {
+        frame.className = "kick-player-frame";
+        const resizeKickPlayer = () => {
+          const scale = player.clientWidth / 769;
+          frame.style.transform = "scale(" + scale + ")";
+        };
+        const observer = new ResizeObserver(resizeKickPlayer);
+        observer.observe(player);
+        resizeKickPlayer();
+      }
+      player.append(frame);
+      card.append(player);
     } else {
       const unavailable = document.createElement("div");
       unavailable.className = "multi-stream-unavailable";
