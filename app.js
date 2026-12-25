@@ -315,6 +315,27 @@ function renderMultiStream() {
   selected.forEach(channel => {
     const card = document.createElement("article");
     card.className = "multi-stream-card";
+    card.draggable = true;
+    card.addEventListener("dragstart", event => {
+      event.dataTransfer.setData("text/plain", String(channel.id));
+      event.dataTransfer.effectAllowed = "move";
+      card.classList.add("dragging");
+    });
+    card.addEventListener("dragend", () => card.classList.remove("dragging"));
+    card.addEventListener("dragover", event => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; });
+    card.addEventListener("drop", event => {
+      event.preventDefault();
+      const draggedId = event.dataTransfer.getData("text/plain");
+      const from = multiStreamIds.indexOf(draggedId);
+      const to = multiStreamIds.indexOf(String(channel.id));
+      if (from < 0 || to < 0 || from === to) return;
+      const reordered = [...multiStreamIds];
+      reordered.splice(from, 1);
+      reordered.splice(to, 0, draggedId);
+      multiStreamIds = reordered;
+      saveMultiStream();
+      renderMultiStream();
+    });
     const head = document.createElement("div");
     head.className = "multi-stream-head";
     const title = document.createElement("span");
