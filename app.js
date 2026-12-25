@@ -184,7 +184,7 @@ const kickProfile = document.getElementById("kickProfile");
 function base64Url(bytes) {
   let binary = "";
   bytes.forEach(byte => binary += String.fromCharCode(byte));
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 function randomString(length = 64) {
   const bytes = crypto.getRandomValues(new Uint8Array(length));
