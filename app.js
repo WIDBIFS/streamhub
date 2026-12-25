@@ -118,7 +118,6 @@ async function loadRemoteChannels() {
   if (!session?.access_token) {
     channels = [];
     remoteReady = false;
-    document.getElementById("connectionLabel").textContent = "Войди через Kick";
     render();
     return;
   }
@@ -126,12 +125,10 @@ async function loadRemoteChannels() {
     const result = await kickApi("channels_list");
     channels = Array.isArray(result.channels) ? result.channels : [];
     remoteReady = true;
-    document.getElementById("connectionLabel").textContent = "Личный список загружен";
   } catch (error) {
     console.error(error);
     channels = [];
     remoteReady = false;
-    document.getElementById("connectionLabel").textContent = "Ошибка загрузки списка";
   }
   render();
   loadChannelAvatars();
@@ -624,6 +621,7 @@ function renderKickProfile() {
   kickLoginButton.classList.toggle("hidden", !!profile);
   kickLogoutButton.classList.toggle("hidden", !profile);
   kickProfile.classList.toggle("hidden", !profile);
+  document.getElementById("notificationsButton").classList.toggle("hidden", !profile);
   kickProfile.replaceChildren();
   if (profile) {
     if (profile.profile_picture) {
@@ -705,7 +703,6 @@ kickLogoutButton.addEventListener("click", () => {
   channels = [];
   remoteReady = false;
   channelStatuses.clear();
-  document.getElementById("connectionLabel").textContent = "Войди через Kick";
   renderKickProfile();
   render();
 });
