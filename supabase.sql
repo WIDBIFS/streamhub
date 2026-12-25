@@ -26,3 +26,13 @@ with check (
   and url ~* '^https?://'
   and platform in ('Twitch', 'Kick', 'YouTube', 'W.TV', 'Gosh')
 );
+
+
+-- Разрешить удаление каналов из публичной общей ленты.
+grant delete on public.channels to anon, authenticated;
+
+drop policy if exists "Anyone can delete a channel" on public.channels;
+create policy "Anyone can delete a channel"
+on public.channels for delete
+to anon, authenticated
+using (true);
