@@ -50,16 +50,16 @@
       <nav class="view-tabs" aria-label="Режим просмотра"><button class="view-tab active" data-view="list" type="button">Стримеры</button><button class="view-tab" data-view="multi" type="button">Мультистрим</button></nav>
       <section class="directory" id="directory">
         <div class="section-heading">
-          <div><div class="eyebrow">ТВОЯ ЛЕНТА</div></div>
-          <button class="button button-primary" id="addButton" type="button"><span class="plus">+</span> Добавить стримера</button>
-        </div>
-
-        <div class="toolbar">
           <label class="searchbox">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
             <input id="searchInput" type="search" placeholder="Поиск по имени или каналу…" autocomplete="off">
             <kbd>⌕</kbd>
           </label>
+          <button class="button button-primary" id="addButton" type="button"><span class="plus">+</span> Добавить стримера</button>
+        </div>
+
+        <div class="toolbar">
+          <div class="eyebrow">ТВОЯ ЛЕНТА</div>
           <div class="filters" id="filters" aria-label="Фильтр по платформе">
             <button class="filter active" data-platform="all">Все</button>
             <button class="filter" data-platform="Twitch">Twitch</button>
