@@ -156,6 +156,23 @@ function safeUrl(value) {
     return ["http:", "https:"].includes(url.protocol) ? url.href : null;
   } catch { return null; }
 }
+async function loadPublicStats() {
+  try {
+    const response = await fetch(KICK_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+      body: JSON.stringify({ action: "public_stats" })
+    });
+    if (!response.ok) throw new Error("Stats request failed: " + response.status);
+    const result = await response.json();
+    document.getElementById("userCount").textContent = Number.isFinite(result.users) ? result.users : "—";
+  } catch (error) {
+    console.error("Public user stats failed:", error);
+    document.getElementById("userCount").textContent = "—";
+  }
+}
+loadPublicStats();
+
 function render() {
   const query = searchInput.value.trim().toLocaleLowerCase("ru");
   const visible = channels.filter(channel =>
