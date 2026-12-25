@@ -1,106 +1,13 @@
-// Supabase Edge Function: kick-auth
-// Deploy with JWT verification disabled. The function only exchanges an OAuth code;
-// the Kick client secret never leaves this server-side function.
+// StreamHub Kick API, OAuth and private channel storage.
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://widbifs.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-
-  try {
-    const body = await req.json();
-    const clientId = Deno.env.get("KICK_CLIENT_ID");
-    const clientSecret = Deno.env.get("KICK_CLIENT_SECRET");
-    const expectedRedirect = "https://widbifs.github.io/streamhub/";
-
-    if (!clientId || !clientSecret) return json({ error: "Kick secrets are not configured in Supabase" }, 500);
-
-    if (body.action === "check_statuses") {
-      const slugs = Array.isArray(body.slugs) ? [...new Set(body.slugs.filter((slug: unknown) => typeof slug === "string" && /^[a-zA-Z0-9_-]{1,25}$/.test(slug)))].slice(0, 50) : [];
-      if (!slugs.length) return json({ statuses: {} });
-
-      const tokenResponse = await fetch("https://id.kick.com/oauth/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "client_credentials",
-          client_id: clientId,
-          client_secret: clientSecret,
-        }),
-      });
-      const tokenData = await tokenResponse.json();
-      if (!tokenResponse.ok || !tokenData.access_token) {
-        return json({ error: tokenData.error_description || tokenData.error || "Kick app token failed" }, 502);
-      }
-
-      const apiUrl = new URL("https://api.kick.com/public/v1/channels");
-      slugs.forEach((slug: string) => apiUrl.searchParams.append("slug", slug));
-      const channelsResponse = await fetch(apiUrl, {
-        headers: { Authorization: "Bearer " + tokenData.access_token },
-      });
-      const channelsData = await channelsResponse.json();
-      if (!channelsResponse.ok || !Array.isArray(channelsData.data)) {
-        return json({ error: channelsData.message || "Kick channels API failed" }, 502);
-      }
-
-      const statuses: Record<string, string> = {};
-      for (const channel of channelsData.data) {
-        if (channel.slug) statuses[String(channel.slug).toLowerCase()] = channel.stream?.is_live ? "online" : "offline";
-      }
-      for (const slug of slugs) if (!(slug in statuses)) statuses[slug] = "offline";
-      return json({ statuses }, 200);
-    }
-
-    const { code, code_verifier, redirect_uri } = body;
-    if (!code || !code_verifier || redirect_uri !== expectedRedirect) {
-      return json({ error: "Invalid OAuth request" }, 400);
-    }
-
-    const tokenResponse = await fetch("https://id.kick.com/oauth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: expectedRedirect,
-        code_verifier,
-        code,
-      }),
-    });
-    const tokenData = await tokenResponse.json();
-    if (!tokenResponse.ok || !tokenData.access_token) {
-      return json({ error: tokenData.error_description || tokenData.error || "Kick token exchange failed" }, 401);
-    }
-
-    const userResponse = await fetch("https://api.kick.com/public/v1/users", {
-      headers: { Authorization: "Bearer " + tokenData.access_token },
-    });
-    const userData = await userResponse.json();
-    if (!userResponse.ok || !Array.isArray(userData.data) || !userData.data[0]) {
-      return json({ error: "Не удалось получить профиль Kick" }, 502);
-    }
-
-    const user = userData.data[0];
-    return json({
-      user: {
-        user_id: user.user_id,
-        name: user.name,
-        profile_picture: user.profile_picture,
-        email: user.email ?? null,
-      },
-      access_token: tokenData.access_token,
-      refresh_token: tokenData.refresh_token,
-      expires_in: tokenData.expires_in,
-    }, 200);
-  } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "Unexpected error" }, 500);
-  }
-});
+const expectedRedirect = "https://widbifs.github.io/streamhub/";
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -108,3 +15,152 @@ function json(data: unknown, status = 200) {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 }
+async function kickToken(body: Record<string, string>) {
+  const clientId = Deno.env.get("KICK_CLIENT_ID");
+  const clientSecret = Deno.env.get("KICK_CLIENT_SECRET");
+  if (!clientId || !clientSecret) throw new Error("Kick secrets are not configured in Supabase");
+  const response = await fetch("https://id.kick.com/oauth/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ ...body, client_id: clientId, client_secret: clientSecret }),
+  });
+  const data = await response.json();
+  if (!response.ok || !data.access_token) throw new Error(data.error_description || data.error || "Kick token request failed");
+  return data;
+}
+async function kickUser(accessToken: string) {
+  const response = await fetch("https://api.kick.com/public/v1/users", {
+    headers: { Authorization: "Bearer " + accessToken },
+  });
+  const data = await response.json();
+  if (!response.ok || !Array.isArray(data.data) || !data.data[0]) throw new Error("Не удалось получить профиль Kick");
+  const u = data.data[0];
+  return { user_id: String(u.user_id), name: u.name, profile_picture: u.profile_picture, email: u.email ?? null };
+}
+async function appToken() {
+  return (await kickToken({ grant_type: "client_credentials" })).access_token as string;
+}
+async function db(path: string, init: RequestInit = {}) {
+  const response = await fetch(supabaseUrl + "/rest/v1/" + path, {
+    ...init,
+    headers: {
+      apikey: serviceKey,
+      Authorization: "Bearer " + serviceKey,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let data: any = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!response.ok) throw new Error(data?.message || data?.details || "Database request failed (" + response.status + ")");
+  return data;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  try {
+    const body = await req.json();
+    const action = body.action;
+
+    if (action === "check_statuses") {
+      const slugs = Array.isArray(body.slugs)
+        ? [...new Set(body.slugs.filter((s: unknown) => typeof s === "string" && /^[a-zA-Z0-9_-]{1,25}$/.test(s)))].slice(0, 50)
+        : [];
+      if (!slugs.length) return json({ statuses: {} });
+      const token = await appToken();
+      const url = new URL("https://api.kick.com/public/v1/channels");
+      slugs.forEach((slug: string) => url.searchParams.append("slug", slug));
+      const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+      const data = await response.json();
+      if (!response.ok || !Array.isArray(data.data)) return json({ error: data.message || "Kick channels API failed" }, 502);
+      const statuses: Record<string, string> = {};
+      for (const channel of data.data) if (channel.slug) statuses[String(channel.slug).toLowerCase()] = channel.stream?.is_live ? "online" : "offline";
+      for (const slug of slugs) if (!(slug in statuses)) statuses[slug] = "offline";
+      return json({ statuses });
+    }
+
+    if (action === "channel_avatars") {
+      const channels = Array.isArray(body.channels) ? body.channels.filter((c: any) => c?.platform === "Kick" && typeof c.url === "string").slice(0, 50) : [];
+      const slugs = channels.map((c: any) => {
+        try { return { url: c.url, slug: new URL(c.url).pathname.split("/").filter(Boolean)[0] }; } catch { return null; }
+      }).filter((x: any) => x && /^[a-zA-Z0-9_-]{1,60}$/.test(x.slug));
+      const avatars: Record<string, string> = {};
+      if (slugs.length) {
+        const token = await appToken();
+        const apiUrl = new URL("https://api.kick.com/public/v1/channels");
+        slugs.forEach((x: any) => apiUrl.searchParams.append("slug", x.slug));
+        const response = await fetch(apiUrl, { headers: { Authorization: "Bearer " + token } });
+        const data = await response.json();
+        if (response.ok && Array.isArray(data.data)) for (const channel of data.data) {
+          const match = slugs.find((x: any) => x.slug.toLowerCase() === String(channel.slug || "").toLowerCase());
+          if (match && typeof channel.stream?.thumbnail === "string") avatars[match.url] = channel.stream.thumbnail;
+          if (match && typeof channel.banner_picture === "string") avatars[match.url] = channel.banner_picture;
+          if (match && typeof channel.profile_picture === "string") avatars[match.url] = channel.profile_picture;
+        }
+      }
+      return json({ avatars });
+    }
+
+    if (action === "public_stats") {
+      const rows = await db("channels?select=owner_kick_id");
+      return json({ users: Array.isArray(rows) ? new Set(rows.map((r: any) => r.owner_kick_id).filter(Boolean)).size : 0 });
+    }
+
+    if (action === "refresh_kick_token") {
+      if (!body.refresh_token) return json({ error: "Missing refresh token" }, 400);
+      const token = await kickToken({ grant_type: "refresh_token", refresh_token: body.refresh_token });
+      const user = await kickUser(token.access_token);
+      return json({ user, access_token: token.access_token, refresh_token: token.refresh_token, expires_in: token.expires_in });
+    }
+
+    if (action === "oauth_exchange" || (!action && body.code)) {
+      if (!body.code || !body.code_verifier || body.redirect_uri !== expectedRedirect) return json({ error: "Invalid OAuth request" }, 400);
+      const token = await kickToken({
+        grant_type: "authorization_code",
+        redirect_uri: expectedRedirect,
+        code_verifier: body.code_verifier,
+        code: body.code,
+      });
+      const user = await kickUser(token.access_token);
+      return json({ user, access_token: token.access_token, refresh_token: token.refresh_token, expires_in: token.expires_in });
+    }
+
+    const auth = req.headers.get("Authorization") || "";
+    const accessToken = auth.replace(/^Bearer\s+/i, "");
+    if (!accessToken || accessToken === serviceKey) return json({ error: "Unauthorized" }, 401);
+    let user;
+    try { user = await kickUser(accessToken); } catch { return json({ error: "Сессия Kick истекла. Войди снова." }, 401); }
+    const ownerId = user.user_id;
+
+    if (action === "channels_list") {
+      const channels = await db("channels?select=id,name,url,platform,created_at&owner_kick_id=eq." + encodeURIComponent(ownerId) + "&order=created_at.desc");
+      return json({ channels });
+    }
+    if (action === "channels_add") {
+      const { name, url, platform } = body;
+      if (typeof name !== "string" || name.length < 1 || name.length > 60 || typeof url !== "string" || !/^https?:\/\//i.test(url) || !["Twitch", "Kick"].includes(platform)) {
+        return json({ error: "Некорректные данные канала" }, 400);
+      }
+      const rows = await db("channels", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ owner_kick_id: ownerId, name, url, platform }),
+      });
+      return json({ channel: Array.isArray(rows) ? rows[0] : rows });
+    }
+    if (action === "channels_delete") {
+      if (typeof body.id !== "string" || !/^[0-9a-f-]{36}$/i.test(body.id)) return json({ error: "Некорректный ID канала" }, 400);
+      await db("channels?id=eq." + encodeURIComponent(body.id) + "&owner_kick_id=eq." + encodeURIComponent(ownerId), {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      });
+      return json({ success: true });
+    }
+
+    return json({ error: "Unknown action" }, 400);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Unexpected error" }, 500);
+  }
+});
