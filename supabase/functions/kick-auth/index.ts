@@ -93,11 +93,32 @@ Deno.serve(async (req) => {
         slugs.forEach((x: any) => apiUrl.searchParams.append("slug", x.slug));
         const response = await fetch(apiUrl, { headers: { Authorization: "Bearer " + token } });
         const data = await response.json();
-        if (response.ok && Array.isArray(data.data)) for (const channel of data.data) {
+        if (!response.ok || !Array.isArray(data.data)) return json({ error: data.message || "Kick channels API failed" }, 502);
+
+        // The channels endpoint contains banner/stream images, not reliable profile avatars.
+        // Resolve actual profile pictures through Kick's public users endpoint.
+        const channelByUserId = new Map<string, string>();
+        for (const channel of data.data) {
           const match = slugs.find((x: any) => x.slug.toLowerCase() === String(channel.slug || "").toLowerCase());
-          if (match && typeof channel.stream?.thumbnail === "string") avatars[match.url] = channel.stream.thumbnail;
-          if (match && typeof channel.banner_picture === "string") avatars[match.url] = channel.banner_picture;
-          if (match && typeof channel.profile_picture === "string") avatars[match.url] = channel.profile_picture;
+          if (match && channel.broadcaster_user_id != null) {
+            channelByUserId.set(String(channel.broadcaster_user_id), match.url);
+          }
+        }
+        const usersUrl = new URL("https://api.kick.com/public/v1/users");
+        for (const userId of channelByUserId.keys()) usersUrl.searchParams.append("id", userId);
+        if (channelByUserId.size) {
+          const usersResponse = await fetch(usersUrl, { headers: { Authorization: "Bearer " + token } });
+          const usersData = await usersResponse.json();
+          if (usersResponse.ok && Array.isArray(usersData.data)) {
+            for (const user of usersData.data) {
+              const url = channelByUserId.get(String(user.user_id));
+              const picture = user.profile_picture;
+              if (url && typeof picture === "string" && picture.startsWith("https://") &&
+                  !picture.includes("default-profile-pictures/")) {
+                avatars[url] = picture;
+              }
+            }
+          }
         }
       }
       return json({ avatars });
