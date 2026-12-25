@@ -1,8 +1,7 @@
 const SUPABASE_URL = "https://srzyvxhmdrobxaeesgna.supabase.co";
 const SUPABASE_KEY = "sb_publishable_f8kiErzZozUhnKy1Ml_emw_BGKeE5uf";
-const STORAGE_KEY = "streamhub.channels.v1";
 const platforms = ["Twitch", "Kick", "YouTube", "W.TV"];
-let channels = loadLocalChannels();
+let channels = [];
 let activePlatform = "all";
 let remoteReady = false;
 const channelStatuses = new Map();
@@ -17,49 +16,61 @@ const searchInput = document.getElementById("searchInput");
 const dialog = document.getElementById("addDialog");
 const form = document.getElementById("addForm");
 
-function loadLocalChannels() {
-  try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    return Array.isArray(value) ? value.filter(item => item && item.name && item.url && platforms.includes(item.platform)) : [];
-  } catch { return []; }
-}
-function saveLocalChannels() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(channels));
-}
-async function supabaseRequest(path, options = {}) {
-  const response = await fetch(SUPABASE_URL + "/rest/v1/" + path, {
-    ...options,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: "Bearer " + SUPABASE_KEY,
-      "Content-Type": "application/json",
-      ...options.headers
-    }
+async function kickApi(action, payload = {}) {
+  let session = null;
+  try { session = JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch {}
+  if (!session?.access_token) throw new Error("Войди через Kick, чтобы работать со своим списком.");
+  const send = token => fetch(KICK_FUNCTION_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + token },
+    body: JSON.stringify({ action, ...payload })
   });
-  const responseText = await response.text();
-  if (!response.ok) throw new Error("Supabase: " + response.status + " " + responseText);
-  if (!responseText.trim()) return null;
-  return JSON.parse(responseText);
+  let response = await send(session.access_token);
+  if (response.status === 401 && session.refresh_token) {
+    const refreshResponse = await fetch(KICK_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+      body: JSON.stringify({ action: "refresh_kick_token", refresh_token: session.refresh_token })
+    });
+    const refreshed = await refreshResponse.json();
+    if (!refreshResponse.ok) {
+      localStorage.removeItem(KICK_SESSION_KEY);
+      localStorage.removeItem(KICK_PROFILE_KEY);
+      channels = [];
+      remoteReady = false;
+      renderKickProfile();
+      render();
+      throw new Error("Сессия Kick истекла. Войди снова.");
+    }
+    session = { access_token: refreshed.access_token, refresh_token: refreshed.refresh_token, expires_at: Date.now() + (refreshed.expires_in || 3600) * 1000 };
+    localStorage.setItem(KICK_SESSION_KEY, JSON.stringify(session));
+    localStorage.setItem(KICK_PROFILE_KEY, JSON.stringify(refreshed.user));
+    renderKickProfile();
+    response = await send(session.access_token);
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Ошибка запроса");
+  return result;
 }
 async function loadRemoteChannels() {
+  const session = (() => { try { return JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch { return null; } })();
+  if (!session?.access_token) {
+    channels = [];
+    remoteReady = false;
+    document.getElementById("connectionLabel").textContent = "Войди через Kick";
+    render();
+    return;
+  }
   try {
-    const remote = await supabaseRequest("channels?select=id,name,url,platform&order=created_at.desc");
+    const result = await kickApi("channels_list");
+    channels = Array.isArray(result.channels) ? result.channels : [];
     remoteReady = true;
-    const known = new Set(remote.map(item => item.url.toLowerCase()));
-    const legacy = channels.filter(item => !known.has(item.url.toLowerCase()));
-    if (legacy.length) {
-      await supabaseRequest("channels?on_conflict=url", {
-        method: "POST",
-        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: JSON.stringify(legacy.map(({ name, url, platform }) => ({ name, url, platform })))
-      });
-    }
-    channels = await supabaseRequest("channels?select=id,name,url,platform&order=created_at.desc");
-    localStorage.removeItem(STORAGE_KEY);
-    document.getElementById("connectionLabel").textContent = "База подключена";
+    document.getElementById("connectionLabel").textContent = "Личный список загружен";
   } catch (error) {
     console.error(error);
-    document.getElementById("connectionLabel").textContent = "База не настроена";
+    channels = [];
+    remoteReady = false;
+    document.getElementById("connectionLabel").textContent = "Ошибка загрузки списка";
   }
   render();
   checkTwitchStatuses();
@@ -68,21 +79,15 @@ async function loadRemoteChannels() {
   checkWTVStatuses();
 }
 async function deleteChannel(channel) {
-  if (!confirm("Удалить канал «" + channel.name + "»? Он исчезнет из общей ленты для всех посетителей.")) return;
+  if (!confirm("Удалить канал «" + channel.name + "» из твоего списка?")) return;
   try {
-    if (remoteReady) {
-      await supabaseRequest("channels?id=eq." + encodeURIComponent(channel.id), {
-        method: "DELETE",
-        headers: { Prefer: "return=minimal" }
-      });
-    }
+    await kickApi("channels_delete", { id: String(channel.id) });
     channels = channels.filter(item => String(item.id) !== String(channel.id));
     channelStatuses.delete(String(channel.id));
-    if (!remoteReady) saveLocalChannels();
     render();
   } catch (error) {
     console.error("Channel delete failed:", error);
-    alert("Не удалось удалить канал. Проверь разрешения DELETE в Supabase.");
+    alert("Не удалось удалить канал: " + error.message);
   }
 }
 
@@ -153,7 +158,10 @@ function render() {
   emptyState.classList.toggle("hidden", visible.length > 0);
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
   document.getElementById("emptyDescription").textContent = channels.length && !visible.length ? "Попробуй изменить запрос или выбрать другую платформу." : "Добавь первого стримера — соберём все каналы в одной ленте.";
-  document.getElementById("emptyAddButton").classList.toggle("hidden", channels.length > 0 && !visible.length);
+  const loggedIn = !!localStorage.getItem("streamhub.kick.session.v1");
+  document.getElementById("addButton").classList.toggle("hidden", !loggedIn);
+  document.getElementById("emptyAddButton").classList.toggle("hidden", !loggedIn || (channels.length > 0 && !visible.length));
+  if (!loggedIn) document.getElementById("emptyDescription").textContent = "Войди через Kick — твой личный список стримеров будет доступен только в твоём аккаунте.";
 }
 function getTwitchLogin(channel) {
   try {
@@ -355,23 +363,17 @@ form.addEventListener("submit", async event => {
     return;
   }
   urlInput.setCustomValidity("");
-  const channel = { id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), name, url, platform };
-  if (remoteReady) {
-    try {
-      await supabaseRequest("channels?on_conflict=url", {
-        method: "POST",
-        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: JSON.stringify([{ name, url, platform }])
-      });
-      channels = await supabaseRequest("channels?select=id,name,url,platform&order=created_at.desc");
-    } catch (error) {
-      console.error(error);
-      alert("Не удалось сохранить канал в общей базе. Проверь настройки Supabase.");
-      return;
-    }
-  } else {
-    channels.push(channel);
-    saveLocalChannels();
+  if (!localStorage.getItem(KICK_SESSION_KEY)) {
+    alert("Сначала войди через Kick.");
+    return;
+  }
+  try {
+    await kickApi("channels_add", { name, url, platform });
+    await loadRemoteChannels();
+  } catch (error) {
+    console.error(error);
+    alert("Не удалось сохранить канал: " + error.message);
+    return;
   }
   form.reset();
   closeDialog();
@@ -444,6 +446,7 @@ const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
 const KICK_AUTH_URL = "https://id.kick.com/oauth/authorize";
 const KICK_FUNCTION_URL = SUPABASE_URL + "/functions/v1/kick-auth";
 const KICK_PROFILE_KEY = "streamhub.kick.profile.v1";
+const KICK_SESSION_KEY = "streamhub.kick.session.v1";
 const kickLoginButton = document.getElementById("kickLoginButton");
 const kickLogoutButton = document.getElementById("kickLogoutButton");
 const kickProfile = document.getElementById("kickProfile");
@@ -526,7 +529,13 @@ async function finishKickLogin() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Ошибка авторизации");
     localStorage.setItem(KICK_PROFILE_KEY, JSON.stringify(result.user));
+    localStorage.setItem(KICK_SESSION_KEY, JSON.stringify({
+      access_token: result.access_token,
+      refresh_token: result.refresh_token,
+      expires_at: Date.now() + (result.expires_in || 3600) * 1000
+    }));
     renderKickProfile();
+    await loadRemoteChannels();
   } catch (error) {
     console.error(error);
     alert("Ошибка входа через Kick: " + error.message);
@@ -538,7 +547,13 @@ async function finishKickLogin() {
 kickLoginButton.addEventListener("click", () => startKickLogin().catch(error => alert("Не удалось начать вход: " + error.message)));
 kickLogoutButton.addEventListener("click", () => {
   localStorage.removeItem(KICK_PROFILE_KEY);
+  localStorage.removeItem(KICK_SESSION_KEY);
+  channels = [];
+  remoteReady = false;
+  channelStatuses.clear();
+  document.getElementById("connectionLabel").textContent = "Войди через Kick";
   renderKickProfile();
+  render();
 });
 renderKickProfile();
 
