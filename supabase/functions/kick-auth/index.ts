@@ -45,13 +45,55 @@ Deno.serve(async (req) => {
           });
           if (!page.ok) throw new Error("YouTube HTTP " + page.status);
           const html = await page.text();
-          if (!html || /consent|captcha|unusual traffic/i.test(html.slice(0, 12000))) {
+          if (!html || /consent\.youtube\.com|captcha|unusual traffic/i.test(page.url + " " + html.slice(0, 3000))) {
             throw new Error("YouTube returned a consent or verification page");
+          }
+
+          // YouTube may redirect /live to the active watch page. Check the final URL first.
+          const finalUrl = new URL(page.url);
+          if (finalUrl.pathname === "/watch" && finalUrl.searchParams.has("v")) {
+            statuses[value] = "online";
+            return;
+          }
+
+          // Otherwise inspect the actual player response, not the page canonical
+          // (which can still point to the channel even during a live stream).
+          function extractJsonAfter(marker: string) {
+            const markerIndex = html.indexOf(marker);
+            if (markerIndex < 0) return null;
+            const start = html.indexOf("{", markerIndex + marker.length);
+            if (start < 0) return null;
+            let depth = 0;
+            let inString = false;
+            let escaped = false;
+            for (let i = start; i < html.length; i++) {
+              const char = html[i];
+              if (inString) {
+                if (escaped) escaped = false;
+                else if (char === "\\\\") escaped = true;
+                else if (char === '"') inString = false;
+                continue;
+              }
+              if (char === '"') inString = true;
+              else if (char === "{") depth++;
+              else if (char === "}" && --depth === 0) {
+                try { return JSON.parse(html.slice(start, i + 1)); } catch { return null; }
+              }
+            }
+            return null;
+          }
+
+          const player = extractJsonAfter("ytInitialPlayerResponse");
+          const isLive = player?.videoDetails?.isLive === true
+            || player?.microformat?.playerMicroformatRenderer?.liveBroadcastDetails?.isLiveNow === true;
+          if (isLive) {
+            statuses[value] = "online";
+            return;
           }
 
           const canonical = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)
             || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i);
-          if (!canonical?.[1]) throw new Error("YouTube canonical URL not found");
+          if (!canonical?.[1]) throw new Error("YouTube live status could not be determined");
           const canonicalUrl = new URL(canonical[1], "https://www.youtube.com");
           statuses[value] = canonicalUrl.pathname === "/watch" && canonicalUrl.searchParams.has("v")
             ? "online"
