@@ -117,7 +117,22 @@ function render() {
     card.className = "streamer-card";
     const avatar = document.createElement("div");
     avatar.className = "avatar";
-    avatar.textContent = channel.name.trim().slice(0, 1).toLocaleUpperCase("ru");
+    const avatarImage = document.createElement("img");
+    avatarImage.className = "avatar-image";
+    avatarImage.alt = "";
+    avatarImage.loading = "lazy";
+    const avatarSlug = channel.name.trim();
+    const avatarProviders = { Twitch: "twitch", Kick: "kick", YouTube: "youtube", "W.TV": "wtv" };
+    const provider = avatarProviders[channel.platform];
+    const platformDomains = { Twitch: "twitch.tv", Kick: "kick.com", YouTube: "youtube.com", "W.TV": "w.tv" };
+    avatarImage.src = "https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug);
+    avatarImage.onerror = () => {
+      avatarImage.onerror = null;
+      avatarImage.src = channel.platform === "W.TV"
+        ? "https://www.google.com/s2/favicons?domain=w.tv&sz=128"
+        : "https://cdn.simpleicons.org/" + (provider === "youtube" ? "youtube" : provider);
+    };
+    avatar.append(avatarImage);
     const info = document.createElement("div");
     info.className = "streamer-info";
     const name = document.createElement("div");
@@ -131,11 +146,10 @@ function render() {
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
     if (["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) {
-      status.textContent = channelStatus === "online" ? "В эфире"
-        : channelStatus === "offline" ? "Не в эфире"
+      status.textContent = channelStatus === "offline" ? "Не в эфире"
         : channelStatus === "error" ? "Ошибка проверки"
-        : "Проверяется…";
-      status.dataset.status = channelStatus || "checking";
+        : "В эфире";
+      status.dataset.status = channelStatus === "offline" || channelStatus === "error" ? channelStatus : "online";
     } else {
       status.textContent = "Не проверяется";
       status.dataset.status = "unsupported";
