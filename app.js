@@ -48,6 +48,14 @@ async function kickApi(action, payload = {}) {
     renderKickProfile();
     response = await send(session.access_token);
   }
+  if (response.status === 401) {
+    localStorage.removeItem(KICK_SESSION_KEY);
+    localStorage.removeItem(KICK_PROFILE_KEY);
+    channels = [];
+    remoteReady = false;
+    renderKickProfile();
+    render();
+  }
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "Ошибка запроса");
   return result;
