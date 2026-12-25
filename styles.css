@@ -12,3 +12,5 @@
 
 /* Channel avatars and live status */
 .avatar{overflow:hidden;padding:0;background:#222530}.avatar-image{display:block;width:100%;height:100%;object-fit:cover}.streamer-status[data-status="online"]{color:#65d6a1;font-weight:700}.streamer-status[data-status="offline"]{color:#858a9b}.streamer-status[data-status="error"]{color:#e39a9a}
+
+.avatar.platform-avatar{display:grid;place-items:center;background:#20232b}.avatar.platform-avatar svg{width:25px;height:25px;display:block}
