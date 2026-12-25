@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://srzyvxhmdrobxaeesgna.supabase.co";
 const SUPABASE_KEY = "sb_publishable_f8kiErzZozUhnKy1Ml_emw_BGKeE5uf";
-const platforms = ["Twitch", "Kick", "YouTube", "W.TV"];
+const platforms = ["Twitch", "Kick"];
 let channels = [];
 let activePlatform = "all";
 let remoteReady = false;
@@ -40,8 +40,6 @@ const channelStatuses = new Proxy(new Map(), {
 const channelAvatars = new Map();
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
-let youtubeCheckTimer = null;
-let wtvCheckTimer = null;
 
 const grid = document.getElementById("streamerGrid");
 const emptyState = document.getElementById("emptyState");
@@ -94,7 +92,7 @@ async function kickApi(action, payload = {}) {
   return result;
 }
 async function loadChannelAvatars() {
-  const targets = channels.filter(channel => ["Kick", "YouTube", "W.TV"].includes(channel.platform));
+  const targets = channels.filter(channel => channel.platform === "Kick");
   if (!targets.length) return;
   try {
     const response = await fetch(KICK_FUNCTION_URL, {
@@ -123,7 +121,7 @@ async function loadRemoteChannels() {
   }
   try {
     const result = await kickApi("channels_list");
-    channels = Array.isArray(result.channels) ? result.channels : [];
+    channels = Array.isArray(result.channels) ? result.channels.filter(channel => platforms.includes(channel.platform)) : [];
     remoteReady = true;
   } catch (error) {
     console.error(error);
@@ -134,8 +132,6 @@ async function loadRemoteChannels() {
   loadChannelAvatars();
   checkTwitchStatuses();
   checkKickStatuses();
-  checkYouTubeStatuses();
-  checkWTVStatuses();
 }
 async function deleteChannel(channel) {
   if (!confirm("Удалить канал «" + channel.name + "» из твоего списка?")) return;
@@ -189,17 +185,13 @@ function render() {
     avatarImage.alt = "";
     avatarImage.loading = "lazy";
     const avatarSlug = channel.name.trim();
-    const avatarProviders = { Twitch: "twitch", Kick: "kick", YouTube: "youtube", "W.TV": "wtv" };
-    const provider = avatarProviders[channel.platform];
-    const platformDomains = { Twitch: "twitch.tv", Kick: "kick.com", YouTube: "youtube.com", "W.TV": "w.tv" };
+    const provider = channel.platform.toLowerCase();
     avatarImage.src = channelAvatars.get(channel.url) || ("https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug));
     avatarImage.onerror = () => {
       avatarImage.remove();
       const marks = {
         Twitch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2 1 6v15h5v3h3l3-3h4l7-7V2H3zm18 11-4 4h-5l-3 3v-3H5V4h16v9zM10 7h2v5h-2zm5 0h2v5h-2z"/></svg>',
         Kick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#53fc18" d="M4 3h6v6h2V6h3V3h5v6h-3v3h-3v3h3v3h3v3h-6v-3h-2v3H6V3z"/></svg>',
-        YouTube: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff0033" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
-        "W.TV": '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 5h4l2 9 2.3-7h3.4l2.3 7 2-9h4l-3.8 14h-4L12 12l-2.2 7h-4L2 5z"/></svg>'
       };
       avatar.innerHTML = marks[channel.platform] || "";
       avatar.classList.add("platform-avatar");
@@ -220,7 +212,7 @@ function render() {
     const displayedStatus = channelStatus === "checking"
       ? lastConfirmedStatuses.get(String(channel.id))
       : channelStatus;
-    if (["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) {
+    if (["Twitch", "Kick"].includes(channel.platform)) {
       status.textContent = displayedStatus === "online" ? "В эфире"
         : displayedStatus === "offline" ? "Не в эфире"
         : displayedStatus === "error" ? "Ошибка проверки"
@@ -263,7 +255,7 @@ function render() {
   });
   document.getElementById("totalCount").textContent = channels.length;
   document.getElementById("onlineCount").textContent = channels.filter(channel => {
-    if (!["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) return false;
+    if (!["Twitch", "Kick"].includes(channel.platform)) return false;
     const id = String(channel.id);
     const currentStatus = channelStatuses.get(id);
     const displayedStatus = currentStatus === "checking" ? lastConfirmedStatuses.get(id) : currentStatus;
@@ -294,13 +286,6 @@ function toggleMultiStream(channel) {
   render();
   renderMultiStream();
 }
-function youtubeChannelId(channel) {
-  try {
-    const url = new URL(channel.url);
-    const parts = url.pathname.split("/").filter(Boolean);
-    return parts[0] === "channel" && /^UC[a-zA-Z0-9_-]{20,}$/.test(parts[1] || "") ? parts[1] : null;
-  } catch { return null; }
-}
 function getMultiEmbed(channel) {
   try {
     const url = new URL(channel.url);
@@ -311,10 +296,6 @@ function getMultiEmbed(channel) {
     }
     if (channel.platform === "Kick" && host.endsWith("kick.com") && slug) {
       return "https://player.kick.com/" + encodeURIComponent(slug) + "?muted=true";
-    }
-    if (channel.platform === "YouTube") {
-      const id = youtubeChannelId(channel);
-      if (id) return "https://www.youtube.com/embed/live_stream?channel=" + encodeURIComponent(id);
     }
   } catch {}
   return null;
@@ -405,9 +386,7 @@ function renderMultiStream() {
     } else {
       const unavailable = document.createElement("div");
       unavailable.className = "multi-stream-unavailable";
-      unavailable.textContent = channel.platform === "YouTube"
-        ? "Для встраивания YouTube нужен URL канала формата youtube.com/channel/UC…"
-        : "Эта платформа не предоставляет совместимый встроенный плеер.";
+      unavailable.textContent = "Эта платформа не предоставляет совместимый встроенный плеер.";
       card.append(unavailable);
     }
     root.append(card);
@@ -513,50 +492,6 @@ async function checkKickStatuses() {
   if (!kickCheckTimer) kickCheckTimer = setInterval(checkKickStatuses, 60000);
 }
 
-function isYouTubeChannelUrl(value) {
-  try {
-    const url = new URL(value);
-    const path = url.pathname.endsWith("/") ? url.pathname.slice(0, -1) : url.pathname;
-    const parts = path.split("/").filter(Boolean);
-    return ["youtube.com", "www.youtube.com", "m.youtube.com"].includes(url.hostname.toLowerCase())
-      && (parts.length === 1 && parts[0].startsWith("@") || parts.length === 2 && ["channel", "c", "user"].includes(parts[0]));
-  } catch {
-    return false;
-  }
-}
-
-async function checkYouTubeStatuses() {
-  const youtubeChannels = channels.filter(channel => channel.platform === "YouTube");
-  const valid = youtubeChannels.filter(channel => isYouTubeChannelUrl(channel.url));
-  youtubeChannels.filter(channel => !isYouTubeChannelUrl(channel.url))
-    .forEach(channel => channelStatuses.set(String(channel.id), "error"));
-  valid.forEach(channel => channelStatuses.set(String(channel.id), "checking"));
-  if (valid.length) {
-    try {
-      const response = await fetch(KICK_FUNCTION_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_KEY,
-          Authorization: "Bearer " + SUPABASE_KEY
-        },
-        body: JSON.stringify({ action: "check_youtube_statuses", urls: valid.map(channel => channel.url) })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "YouTube status request failed");
-      for (const channel of valid) {
-        const status = result.statuses?.[channel.url];
-        channelStatuses.set(String(channel.id), status === "online" ? "online" : status === "offline" ? "offline" : "error");
-      }
-    } catch (error) {
-      console.error("YouTube status check failed:", error);
-      valid.forEach(channel => channelStatuses.set(String(channel.id), "error"));
-    }
-  }
-  render();
-  if (!youtubeCheckTimer) youtubeCheckTimer = setInterval(checkYouTubeStatuses, 60000);
-}
-
 function openDialog() {
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
@@ -589,21 +524,8 @@ function detectChannel(value) {
   } else if (host === "kick.com") {
     platform = "Kick";
     name = parts[0] || "";
-  } else if (["youtube.com", "m.youtube.com", "youtu.be"].includes(host)) {
-    if (host === "youtu.be") return null;
-    platform = "YouTube";
-    if (parts[0]?.startsWith("@")) name = parts[0].slice(1);
-    else if (["channel", "c", "user"].includes((parts[0] || "").toLowerCase())) name = parts[1] || "";
-    else return null;
-  } else if (host === "w.tv") {
-    platform = "W.TV";
-    name = parts[0] || "";
-    if (["channel", "channels"].includes(name.toLowerCase())) name = parts[1] || "";
-    if (name.startsWith("@")) name = name.slice(1);
-  }
 
   if (!platform || !platforms.includes(platform) || !name) return null;
-  if (platform === "YouTube" && !/^(?:[a-zA-Z0-9_-]{2,}|UC[a-zA-Z0-9_-]{20,})$/.test(name)) return null;
   if (!/^[a-zA-Z0-9_.-]{1,60}$/.test(name)) return null;
   return { url: safe, platform, name };
 }
@@ -644,8 +566,6 @@ form.addEventListener("submit", async event => {
   render();
   checkTwitchStatuses();
   checkKickStatuses();
-  checkYouTubeStatuses();
-  checkWTVStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
 async function updateNotificationsLabel() {
@@ -726,52 +646,6 @@ async function enablePushNotifications() {
 }
 document.getElementById("notificationsButton").addEventListener("click", enablePushNotifications);
 updateNotificationsLabel();
-
-const WTV_FUNCTION_URL = SUPABASE_URL + "/functions/v1/wtv-status";
-
-function getWTVSlug(channel) {
-  try {
-    const url = new URL(channel.url);
-    if (!["w.tv", "www.w.tv"].includes(url.hostname.toLowerCase())) return null;
-    const parts = url.pathname.split("/").filter(Boolean);
-    let slug = parts[0] || "";
-    if (["channel", "channels"].includes(slug.toLowerCase())) slug = parts[1] || "";
-    if (slug.startsWith("@")) slug = slug.slice(1);
-    return /^[a-zA-Z0-9_-]{1,60}$/.test(slug) ? slug.toLowerCase() : null;
-  } catch { return null; }
-}
-
-async function checkWTVStatuses() {
-  const wtvChannels = channels.filter(channel => channel.platform === "W.TV");
-  const entries = wtvChannels.map(channel => ({ channel, slug: getWTVSlug(channel) }));
-  entries.forEach(({ channel, slug }) => channelStatuses.set(String(channel.id), slug ? "checking" : "error"));
-  const valid = entries.filter(item => item.slug);
-  for (let i = 0; i < valid.length; i += 50) {
-    const group = valid.slice(i, i + 50);
-    try {
-      const response = await fetch(WTV_FUNCTION_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: SUPABASE_KEY,
-          Authorization: "Bearer " + SUPABASE_KEY
-        },
-        body: JSON.stringify({ slugs: group.map(item => item.slug) })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "w.tv status request failed");
-      for (const item of group) {
-        const status = result.statuses?.[item.slug];
-        channelStatuses.set(String(item.channel.id), status === "online" ? "online" : status === "offline" ? "offline" : "error");
-      }
-    } catch (error) {
-      console.error("w.tv status check failed:", error);
-      group.forEach(item => channelStatuses.set(String(item.channel.id), "error"));
-    }
-  }
-  render();
-  if (!wtvCheckTimer) wtvCheckTimer = setInterval(checkWTVStatuses, 60000);
-}
 
 const KICK_CLIENT_ID = "01MAQ75M64GPGBTX4G2XVPT0FC";
 const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
