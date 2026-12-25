@@ -1,7 +1,7 @@
 const SUPABASE_URL = "https://srzyvxhmdrobxaeesgna.supabase.co";
 const SUPABASE_KEY = "sb_publishable_f8kiErzZozUhnKy1Ml_emw_BGKeE5uf";
 const STORAGE_KEY = "streamhub.channels.v1";
-const platforms = ["Twitch", "Kick", "YouTube", "W.TV", "Gosh"];
+const platforms = ["Twitch", "Kick", "YouTube", "W.TV"];
 let channels = loadLocalChannels();
 let activePlatform = "all";
 let remoteReady = false;
@@ -330,9 +330,6 @@ function detectChannel(value) {
     name = parts[0] || "";
     if (["channel", "channels"].includes(name.toLowerCase())) name = parts[1] || "";
     if (name.startsWith("@")) name = name.slice(1);
-  } else if (["gosh.tv", "gosh.com"].includes(host)) {
-    platform = "Gosh";
-    name = parts[0] || "";
   }
 
   if (!platform || !platforms.includes(platform) || !name) return null;
