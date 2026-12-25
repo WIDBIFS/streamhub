@@ -242,14 +242,18 @@ function render() {
     remove.title = "Удалить канал";
     remove.setAttribute("aria-label", "Удалить канал " + channel.name);
     remove.addEventListener("click", () => deleteChannel(channel));
-        const multiAdd = document.createElement("button");
-    multiAdd.className = "icon-button multi-add";
-    multiAdd.type = "button";
-    multiAdd.textContent = multiStreamIds.includes(String(channel.id)) ? "✓" : "+";
-    multiAdd.title = multiStreamIds.includes(String(channel.id)) ? "Убрать из мультистрима" : "Добавить в мультистрим";
-    multiAdd.setAttribute("aria-label", multiAdd.title + ": " + channel.name);
-    multiAdd.addEventListener("click", () => toggleMultiStream(channel));
-    actions.append(link, multiAdd, remove);
+    if (["Twitch", "Kick"].includes(channel.platform)) {
+      const multiAdd = document.createElement("button");
+      multiAdd.className = "icon-button multi-add";
+      multiAdd.type = "button";
+      multiAdd.textContent = multiStreamIds.includes(String(channel.id)) ? "✓" : "+";
+      multiAdd.title = multiStreamIds.includes(String(channel.id)) ? "Убрать из мультистрима" : "Добавить в мультистрим";
+      multiAdd.setAttribute("aria-label", multiAdd.title + ": " + channel.name);
+      multiAdd.addEventListener("click", () => toggleMultiStream(channel));
+      actions.append(link, multiAdd, remove);
+    } else {
+      actions.append(link, remove);
+    }
     card.append(avatar, info, status, actions);
     grid.append(card);
   });
