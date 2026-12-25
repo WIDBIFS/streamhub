@@ -5,6 +5,8 @@ const platforms = ["Twitch", "Kick", "YouTube", "W.TV", "Gosh"];
 let channels = loadLocalChannels();
 let activePlatform = "all";
 let remoteReady = false;
+const channelStatuses = new Map();
+let twitchCheckTimer = null;
 
 const grid = document.getElementById("streamerGrid");
 const emptyState = document.getElementById("emptyState");
@@ -57,6 +59,7 @@ async function loadRemoteChannels() {
     document.getElementById("connectionLabel").textContent = "База не настроена";
   }
   render();
+  checkTwitchStatuses();
 }
 function safeUrl(value) {
   try {
@@ -88,7 +91,17 @@ function render() {
     info.append(name, platform);
     const status = document.createElement("span");
     status.className = "streamer-status";
-    status.textContent = "Не проверяется";
+    const channelStatus = channelStatuses.get(String(channel.id));
+    if (channel.platform === "Twitch") {
+      status.textContent = channelStatus === "online" ? "В эфире"
+        : channelStatus === "offline" ? "Не в эфире"
+        : channelStatus === "error" ? "Ошибка проверки"
+        : "Проверяется…";
+      status.dataset.status = channelStatus || "checking";
+    } else {
+      status.textContent = "Не проверяется";
+      status.dataset.status = "unsupported";
+    }
     const actions = document.createElement("div");
     actions.className = "streamer-actions";
     const link = document.createElement("a");
@@ -103,13 +116,52 @@ function render() {
     grid.append(card);
   });
   document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = "—";
+  document.getElementById("onlineCount").textContent = channels.filter(channel => channel.platform === "Twitch" && channelStatuses.get(String(channel.id)) === "online").length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
   document.getElementById("emptyDescription").textContent = channels.length && !visible.length ? "Попробуй изменить запрос или выбрать другую платформу." : "Добавь первого стримера — соберём все каналы в одной ленте.";
   document.getElementById("emptyAddButton").classList.toggle("hidden", channels.length > 0 && !visible.length);
 }
+function getTwitchLogin(channel) {
+  try {
+    const url = new URL(channel.url);
+    if (!/(^|\\.)twitch\\.tv$/i.test(url.hostname)) return null;
+    return url.pathname.split("/").filter(Boolean)[0]?.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkTwitchChannel(channel) {
+  const login = getTwitchLogin(channel);
+  const id = String(channel.id);
+  if (!login) {
+    channelStatuses.set(id, "error");
+    return;
+  }
+
+  try {
+    const endpoint = "https://decapi.me/twitch/uptime/" + encodeURIComponent(login)
+      + "?offline_msg=STREAMHUB_OFFLINE";
+    const response = await fetch(endpoint, { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const result = (await response.text()).trim();
+    if (!result || /error|bad request|not found/i.test(result)) throw new Error(result || "Пустой ответ");
+    channelStatuses.set(id, /STREAMHUB_OFFLINE| is offline|offline/i.test(result) ? "offline" : "online");
+  } catch (error) {
+    console.error("Twitch status check failed:", login, error);
+    channelStatuses.set(id, "error");
+  }
+}
+
+async function checkTwitchStatuses() {
+  const twitchChannels = channels.filter(channel => channel.platform === "Twitch");
+  await Promise.all(twitchChannels.map(checkTwitchChannel));
+  render();
+  if (!twitchCheckTimer) twitchCheckTimer = setInterval(checkTwitchStatuses, 60000);
+}
+
 function openDialog() {
   if (typeof dialog.showModal === "function") dialog.showModal();
   else dialog.setAttribute("open", "");
@@ -163,6 +215,7 @@ form.addEventListener("submit", async event => {
   activePlatform = "all";
   document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item.dataset.platform === "all"));
   render();
+  checkTwitchStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
 document.getElementById("notificationsButton").addEventListener("click", async () => {
