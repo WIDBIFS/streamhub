@@ -262,7 +262,13 @@ function render() {
     grid.append(card);
   });
   document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
+  document.getElementById("onlineCount").textContent = channels.filter(channel => {
+    if (!["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) return false;
+    const id = String(channel.id);
+    const currentStatus = channelStatuses.get(id);
+    const displayedStatus = currentStatus === "checking" ? lastConfirmedStatuses.get(id) : currentStatus;
+    return displayedStatus === "online";
+  }).length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   renderMultiStream();
