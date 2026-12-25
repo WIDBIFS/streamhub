@@ -524,6 +524,7 @@ function detectChannel(value) {
   } else if (host === "kick.com") {
     platform = "Kick";
     name = parts[0] || "";
+  }
 
   if (!platform || !platforms.includes(platform) || !name) return null;
   if (!/^[a-zA-Z0-9_.-]{1,60}$/.test(name)) return null;
