@@ -7,6 +7,7 @@ let activePlatform = "all";
 let remoteReady = false;
 const channelStatuses = new Map();
 let twitchCheckTimer = null;
+let kickCheckTimer = null;
 
 const grid = document.getElementById("streamerGrid");
 const emptyState = document.getElementById("emptyState");
@@ -60,6 +61,7 @@ async function loadRemoteChannels() {
   }
   render();
   checkTwitchStatuses();
+  checkKickStatuses();
 }
 function safeUrl(value) {
   try {
@@ -92,7 +94,7 @@ function render() {
     const status = document.createElement("span");
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
-    if (channel.platform === "Twitch") {
+    if (channel.platform === "Twitch" || channel.platform === "Kick") {
       status.textContent = channelStatus === "online" ? "В эфире"
         : channelStatus === "offline" ? "Не в эфире"
         : channelStatus === "error" ? "Ошибка проверки"
@@ -116,7 +118,7 @@ function render() {
     grid.append(card);
   });
   document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = channels.filter(channel => channel.platform === "Twitch" && channelStatuses.get(String(channel.id)) === "online").length;
+  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
@@ -160,6 +162,55 @@ async function checkTwitchStatuses() {
   await Promise.all(twitchChannels.map(checkTwitchChannel));
   render();
   if (!twitchCheckTimer) twitchCheckTimer = setInterval(checkTwitchStatuses, 60000);
+}
+
+function getKickSlug(channel) {
+  try {
+    const url = new URL(channel.url);
+    if (!/(^|\\.)kick\\.com$/i.test(url.hostname)) return null;
+    return url.pathname.split("/").filter(Boolean)[0]?.toLowerCase() || null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkKickStatuses() {
+  const kickChannels = channels.filter(channel => channel.platform === "Kick");
+  const groups = [];
+  for (let i = 0; i < kickChannels.length; i += 50) groups.push(kickChannels.slice(i, i + 50));
+
+  for (const group of groups) {
+    const entries = group.map(channel => ({ channel, slug: getKickSlug(channel) }));
+    entries.forEach(({ channel, slug }) => {
+      if (!slug) channelStatuses.set(String(channel.id), "error");
+      else channelStatuses.set(String(channel.id), "checking");
+    });
+    const valid = entries.filter(item => item.slug);
+    if (!valid.length) continue;
+
+    try {
+      const response = await fetch(KICK_FUNCTION_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + SUPABASE_KEY
+        },
+        body: JSON.stringify({ action: "check_statuses", slugs: valid.map(item => item.slug) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Kick status request failed");
+      for (const item of valid) {
+        const status = result.statuses?.[item.slug];
+        channelStatuses.set(String(item.channel.id), status === "online" ? "online" : status === "offline" ? "offline" : "error");
+      }
+    } catch (error) {
+      console.error("Kick status check failed:", error);
+      valid.forEach(item => channelStatuses.set(String(item.channel.id), "error"));
+    }
+  }
+  render();
+  if (!kickCheckTimer) kickCheckTimer = setInterval(checkKickStatuses, 60000);
 }
 
 function openDialog() {
@@ -216,6 +267,7 @@ form.addEventListener("submit", async event => {
   document.querySelectorAll(".filter").forEach(item => item.classList.toggle("active", item.dataset.platform === "all"));
   render();
   checkTwitchStatuses();
+  checkKickStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
 document.getElementById("notificationsButton").addEventListener("click", async () => {
