@@ -242,7 +242,14 @@ function render() {
     remove.title = "Удалить канал";
     remove.setAttribute("aria-label", "Удалить канал " + channel.name);
     remove.addEventListener("click", () => deleteChannel(channel));
-    actions.append(link, remove);
+        const multiAdd = document.createElement("button");
+    multiAdd.className = "icon-button multi-add";
+    multiAdd.type = "button";
+    multiAdd.textContent = multiStreamIds.includes(String(channel.id)) ? "✓" : "+";
+    multiAdd.title = multiStreamIds.includes(String(channel.id)) ? "Убрать из мультистрима" : "Добавить в мультистрим";
+    multiAdd.setAttribute("aria-label", multiAdd.title + ": " + channel.name);
+    multiAdd.addEventListener("click", () => toggleMultiStream(channel));
+    actions.append(link, multiAdd, remove);
     card.append(avatar, info, status, actions);
     grid.append(card);
   });
@@ -250,6 +257,7 @@ function render() {
   document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
+  renderMultiStream();
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
   document.getElementById("emptyDescription").textContent = channels.length && !visible.length ? "Попробуй изменить запрос или выбрать другую платформу." : "Добавь первого стримера — соберём все каналы в одной ленте.";
   const loggedIn = !!localStorage.getItem("streamhub.kick.session.v1");
@@ -257,6 +265,109 @@ function render() {
   document.getElementById("emptyAddButton").classList.toggle("hidden", !loggedIn || (channels.length > 0 && !visible.length));
   if (!loggedIn) document.getElementById("emptyDescription").textContent = "Войди через Kick — твой личный список стримеров будет доступен только в твоём аккаунте.";
 }
+const MULTI_STREAM_KEY = "streamhub.multistream.v1";
+let multiStreamIds = [];
+try { multiStreamIds = JSON.parse(localStorage.getItem(MULTI_STREAM_KEY) || "[]"); } catch {}
+function saveMultiStream() {
+  localStorage.setItem(MULTI_STREAM_KEY, JSON.stringify(multiStreamIds));
+}
+function toggleMultiStream(channel) {
+  const id = String(channel.id);
+  multiStreamIds = multiStreamIds.includes(id)
+    ? multiStreamIds.filter(item => item !== id)
+    : [...multiStreamIds, id];
+  saveMultiStream();
+  render();
+  renderMultiStream();
+}
+function youtubeChannelId(channel) {
+  try {
+    const url = new URL(channel.url);
+    const parts = url.pathname.split("/").filter(Boolean);
+    return parts[0] === "channel" && /^UC[a-zA-Z0-9_-]{20,}$/.test(parts[1] || "") ? parts[1] : null;
+  } catch { return null; }
+}
+function getMultiEmbed(channel) {
+  try {
+    const url = new URL(channel.url);
+    const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+    const slug = url.pathname.split("/").filter(Boolean)[0];
+    if (channel.platform === "Twitch" && host.endsWith("twitch.tv") && slug) {
+      return "https://player.twitch.tv/?channel=" + encodeURIComponent(slug) + "&parent=" + encodeURIComponent(location.hostname) + "&muted=true";
+    }
+    if (channel.platform === "Kick" && host.endsWith("kick.com") && slug) {
+      return "https://player.kick.com/" + encodeURIComponent(slug) + "?muted=true";
+    }
+    if (channel.platform === "YouTube") {
+      const id = youtubeChannelId(channel);
+      if (id) return "https://www.youtube.com/embed/live_stream?channel=" + encodeURIComponent(id);
+    }
+  } catch {}
+  return null;
+}
+function renderMultiStream() {
+  const root = document.getElementById("multiStreamGrid");
+  const count = document.getElementById("multiStreamCount");
+  if (!root || !count) return;
+  const selected = multiStreamIds.map(id => channels.find(channel => String(channel.id) === id)).filter(Boolean);
+  count.textContent = selected.length + (selected.length === 1 ? " стрим" : selected.length < 5 ? " стрима" : " стримов");
+  root.replaceChildren();
+  selected.forEach(channel => {
+    const card = document.createElement("article");
+    card.className = "multi-stream-card";
+    const head = document.createElement("div");
+    head.className = "multi-stream-head";
+    const title = document.createElement("span");
+    title.textContent = channel.name + " · " + channel.platform;
+    const actions = document.createElement("div");
+    actions.className = "multi-stream-actions";
+    const open = document.createElement("a");
+    open.className = "open-link";
+    open.href = channel.url;
+    open.target = "_blank";
+    open.rel = "noopener noreferrer";
+    open.textContent = "Открыть";
+    const remove = document.createElement("button");
+    remove.className = "icon-button";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.title = "Убрать из мультистрима";
+    remove.addEventListener("click", () => toggleMultiStream(channel));
+    actions.append(open, remove);
+    head.append(title, actions);
+    card.append(head);
+    const embed = getMultiEmbed(channel);
+    if (embed) {
+      const frame = document.createElement("iframe");
+      frame.src = embed;
+      frame.title = "Стрим " + channel.name;
+      frame.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
+      frame.allowFullscreen = true;
+      frame.loading = "lazy";
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      card.append(frame);
+    } else {
+      const unavailable = document.createElement("div");
+      unavailable.className = "multi-stream-unavailable";
+      unavailable.textContent = channel.platform === "YouTube"
+        ? "Для встраивания YouTube нужен URL канала формата youtube.com/channel/UC…"
+        : "Эта платформа не предоставляет совместимый встроенный плеер.";
+      card.append(unavailable);
+    }
+    root.append(card);
+  });
+  document.getElementById("multiStreamEmpty").classList.toggle("hidden", selected.length > 0);
+  root.classList.toggle("hidden", selected.length === 0);
+}
+function setActiveView(view) {
+  const multi = view === "multi";
+  document.getElementById("directory").classList.toggle("hidden", multi);
+  document.getElementById("multiStreamSection").classList.toggle("hidden", !multi);
+  document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  if (multi) renderMultiStream();
+}
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => setActiveView(button.dataset.view)));
+
 function getTwitchLogin(channel) {
   try {
     const url = new URL(channel.url);
