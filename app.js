@@ -127,9 +127,15 @@ function render() {
     const platformDomains = { Twitch: "twitch.tv", Kick: "kick.com", YouTube: "youtube.com", "W.TV": "w.tv" };
     avatarImage.src = "https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug);
     avatarImage.onerror = () => {
-      avatarImage.onerror = null;
-      const platformHost = platformDomains[channel.platform];
-      avatarImage.src = "https://www.google.com/s2/favicons?domain=" + encodeURIComponent(platformHost) + "&sz=128";
+      avatarImage.remove();
+      const marks = {
+        Twitch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2 1 6v15h5v3h3l3-3h4l7-7V2H3zm18 11-4 4h-5l-3 3v-3H5V4h16v9zM10 7h2v5h-2zm5 0h2v5h-2z"/></svg>',
+        Kick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#53fc18" d="M4 3h6v6h2V6h3V3h5v6h-3v3h-3v3h3v3h3v3h-6v-3h-2v3H6V3z"/></svg>',
+        YouTube: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#ff0033" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>',
+        "W.TV": '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 5h4l2 9 2.3-7h3.4l2.3 7 2-9h4l-3.8 14h-4L12 12l-2.2 7h-4L2 5z"/></svg>'
+      };
+      avatar.innerHTML = marks[channel.platform] || "";
+      avatar.classList.add("platform-avatar");
     };
     avatar.append(avatarImage);
     const info = document.createElement("div");
