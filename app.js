@@ -474,17 +474,61 @@ function updateNotificationsLabel() {
   else if (Notification.permission === "denied") label.textContent = "Разреши в настройках браузера";
   else label.textContent = "Уведомления";
 }
-document.getElementById("notificationsButton").addEventListener("click", async () => {
+const PUSH_FUNCTION_URL = SUPABASE_URL + "/functions/v1/streamhub-push";
+const VAPID_PUBLIC_KEY = "BPtfbscRlYapKXWStNIl7L6XerypeKOmqBXbE5juPz5XjYDc4lKTindOFnsdZUyZu28B2u_22x1diGPN6NF8_LU";
+function urlBase64ToUint8Array(value) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+}
+async function enablePushNotifications() {
   const label = document.getElementById("notificationsLabel");
-  if (!("Notification" in window)) { label.textContent = "Не поддерживаются"; return; }
-  if (Notification.permission === "denied") { label.textContent = "Разреши в настройках браузера"; return; }
-  if (Notification.permission === "default") {
-    const permission = await Notification.requestPermission();
-    label.textContent = permission === "granted" ? "Уведомления включены" : "Уведомления выключены";
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    label.textContent = "Push не поддерживается";
     return;
   }
-  label.textContent = "Уведомления включены";
-});
+  if (Notification.permission === "denied") {
+    label.textContent = "Разреши уведомления в браузере";
+    return;
+  }
+  const session = (() => { try { return JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch { return null; } })();
+  if (!session?.access_token) {
+    label.textContent = "Сначала войди через Kick";
+    return;
+  }
+  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (permission !== "granted") {
+    label.textContent = "Уведомления выключены";
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+    await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    const response = await fetch(PUSH_FUNCTION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_KEY,
+        Authorization: "Bearer " + session.access_token
+      },
+      body: JSON.stringify({ action: "subscribe", subscription: subscription.toJSON() })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Не удалось сохранить Push-подписку");
+    label.textContent = "Push-уведомления включены";
+  } catch (error) {
+    console.error("Push subscription failed:", error);
+    label.textContent = "Ошибка Push: " + error.message;
+  }
+}
+document.getElementById("notificationsButton").addEventListener("click", enablePushNotifications);
 updateNotificationsLabel();
 
 const WTV_FUNCTION_URL = SUPABASE_URL + "/functions/v1/wtv-status";
