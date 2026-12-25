@@ -6,3 +6,6 @@
 
 .button-kick{background:#53e0a0;color:#101812;font-weight:800}.button-kick:hover{background:#70edb2}.kick-profile{font-size:12px;font-weight:700;color:#e8eaf0;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kick-profile:not(.hidden){display:inline-flex;align-items:center;gap:8px}.kick-avatar{width:26px;height:26px;border-radius:50%;object-fit:cover}
 @media(max-width:470px){.kick-profile{max-width:90px}.button-kick{font-size:10px;padding:8px}}
+
+.delete-channel{color:#d58b91;border-color:#493137;background:#241b21}
+.delete-channel:hover{color:#fff;background:#6b303b;border-color:#8e4653}
