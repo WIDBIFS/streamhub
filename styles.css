@@ -45,3 +45,9 @@ body.multi-view .stats{max-height:0;padding-top:0;padding-bottom:0;margin-top:0;
 
 /* Keep view tabs below the site header in multi-stream mode. */
 body.multi-view .view-tabs{position:relative;z-index:1;margin:18px 0 24px}
+
+
+/* Keep Kick's desktop control layout inside compact multi-stream tiles. */
+.multi-stream-player{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;background:#090a0e}
+.multi-stream-player iframe{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto}
+.multi-stream-player .kick-player-frame{width:769px;height:432px;max-width:none;transform-origin:top left}
