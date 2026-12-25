@@ -161,10 +161,12 @@ async function loadPublicStats() {
     });
     if (!response.ok) throw new Error("Stats request failed: " + response.status);
     const result = await response.json();
-    document.getElementById("userCount").textContent = Number.isFinite(result.users) ? result.users : "—";
+    if (!localStorage.getItem(KICK_SESSION_KEY)) {
+      document.getElementById("totalCount").textContent = Number.isFinite(result.streamers) ? result.streamers : "—";
+    }
   } catch (error) {
-    console.error("Public user stats failed:", error);
-    document.getElementById("userCount").textContent = "—";
+    console.error("Public streamer stats failed:", error);
+    if (!localStorage.getItem(KICK_SESSION_KEY)) document.getElementById("totalCount").textContent = "—";
   }
 }
 
@@ -253,14 +255,18 @@ function render() {
     card.append(avatar, info, status, actions);
     grid.append(card);
   });
-  document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = channels.filter(channel => {
-    if (!["Twitch", "Kick"].includes(channel.platform)) return false;
-    const id = String(channel.id);
-    const currentStatus = channelStatuses.get(id);
-    const displayedStatus = currentStatus === "checking" ? lastConfirmedStatuses.get(id) : currentStatus;
-    return displayedStatus === "online";
-  }).length;
+  const loggedInForStats = !!localStorage.getItem(KICK_SESSION_KEY);
+  if (loggedInForStats) {
+    document.getElementById("totalCount").textContent = channels.length;
+    document.getElementById("onlineCount").textContent = channels.filter(channel => {
+      if (!["Twitch", "Kick"].includes(channel.platform)) return false;
+      const id = String(channel.id);
+      const currentStatus = channelStatuses.get(id);
+      const displayedStatus = currentStatus === "checking" ? lastConfirmedStatuses.get(id) : currentStatus;
+      return displayedStatus === "online";
+    }).length;
+  }
+  document.getElementById("onlineStat").classList.toggle("hidden", !loggedInForStats);
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   renderMultiStream();
