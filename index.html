@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101116">
+  <meta name="description" content="StreamHub — единый список стримеров с разных платформ.">
+  <title>StreamHub — стримеры в одном месте</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="StreamHub">
+        <span class="brand-mark">S</span>
+        <span>stream<span class="brand-accent">hub</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="sync-indicator"><i></i> Мониторинг готовится</span>
+        <button class="button button-quiet" id="notificationsButton" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
+          <span id="notificationsLabel">Уведомления</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> ВСЕ СТРИМЫ В ОДНОМ МЕСТЕ</div>
+          <h1>Не пропускай<br><span>свои стримы.</span></h1>
+          <p>Собери любимых авторов с разных платформ в одной ленте.</p>
+        </div>
+        <div class="hero-orbit" aria-hidden="true">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <div class="orbit-core">S<span>H</span></div>
+          <b class="orbit-dot dot-a"></b><b class="orbit-dot dot-b"></b><b class="orbit-dot dot-c"></b>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Статистика">
+        <div class="stat"><span class="stat-value" id="totalCount">0</span><span class="stat-label">СТРИМЕРОВ</span></div>
+        <div class="stat"><span class="stat-value" id="onlineCount">—</span><span class="stat-label">СЕЙЧАС В ЭФИРЕ</span></div>
+        <div class="stat"><span class="stat-value">5</span><span class="stat-label">ПЛАТФОРМ</span></div>
+        <div class="stats-note">Статусы появятся после подключения источников данных.</div>
+      </section>
+
+      <section class="directory">
+        <div class="section-heading">
+          <div><div class="eyebrow">ТВОЯ ЛЕНТА</div><h2>Стримеры</h2></div>
+          <button class="button button-primary" id="addButton" type="button"><span class="plus">+</span> Добавить стримера</button>
+        </div>
+
+        <div class="toolbar">
+          <label class="searchbox">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
+            <input id="searchInput" type="search" placeholder="Поиск по имени или каналу…" autocomplete="off">
+            <kbd>⌕</kbd>
+          </label>
+          <div class="filters" id="filters" aria-label="Фильтр по платформе">
+            <button class="filter active" data-platform="all">Все</button>
+            <button class="filter" data-platform="Twitch">Twitch</button>
+            <button class="filter" data-platform="Kick">Kick</button>
+            <button class="filter" data-platform="YouTube">YouTube</button>
+            <button class="filter" data-platform="W.TV">W.TV</button>
+            <button class="filter" data-platform="Gosh">Gosh</button>
+          </div>
+        </div>
+
+        <div class="list-meta"><span id="resultsLabel">0 каналов</span><span class="status-legend"><i></i> Статус ещё не подключён</span></div>
+        <div class="streamer-grid" id="streamerGrid"></div>
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5M8 11h6M11 8v6"/></svg></div>
+          <h3 id="emptyTitle">Здесь пока пусто</h3>
+          <p id="emptyDescription">Добавь первого стримера — соберём все каналы в одной ленте.</p>
+          <button class="button button-secondary" id="emptyAddButton" type="button">Добавить канал</button>
+        </div>
+      </section>
+    </main>
+
+    <footer><span class="footer-brand">stream<span>hub</span></span><span>Единая лента стримеров</span><span>Данные обновляются автоматически после подключения мониторинга</span></footer>
+  </div>
+
+  <dialog id="addDialog" class="modal">
+    <form id="addForm" method="dialog">
+      <div class="modal-head"><div><div class="eyebrow">НОВЫЙ КАНАЛ</div><h2>Добавить стримера</h2></div><button class="icon-button" id="closeDialog" type="button" aria-label="Закрыть">×</button></div>
+      <label class="field-label" for="streamerName">Имя или название канала</label>
+      <input class="field" id="streamerName" name="name" placeholder="Например, streamer123" required maxlength="60">
+      <label class="field-label" for="streamerUrl">Ссылка на канал</label>
+      <input class="field" id="streamerUrl" name="url" type="url" placeholder="https://…" required>
+      <label class="field-label" for="streamerPlatform">Платформа</label>
+      <select class="field" id="streamerPlatform" name="platform" required>
+        <option value="Twitch">Twitch</option><option value="Kick">Kick</option><option value="YouTube">YouTube</option><option value="W.TV">W.TV</option><option value="Gosh">Gosh</option>
+      </select>
+      <p class="form-note">Пока канал сохранится в этом браузере. Проверку онлайн-статуса подключим отдельно.</p>
+      <div class="modal-actions"><button class="button button-quiet" id="cancelDialog" type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить канал</button></div>
+    </form>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>
