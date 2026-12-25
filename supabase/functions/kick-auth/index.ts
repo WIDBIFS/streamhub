@@ -126,10 +126,51 @@ Deno.serve(async (req) => {
 
     if (action === "public_stats") {
       const rows = await db("channels?select=platform,url");
-      const streamers = Array.isArray(rows)
-        ? new Set(rows.filter((r: any) => r?.platform && r?.url).map((r: any) => String(r.platform).toLowerCase() + ":" + String(r.url).replace(/\/$/, "").toLowerCase())).size
-        : 0;
-      return json({ streamers });
+      const unique = new Map<string, { platform: string; slug: string }>();
+      for (const row of Array.isArray(rows) ? rows : []) {
+        if (typeof row?.platform !== "string" || typeof row?.url !== "string") continue;
+        try {
+          const parsed = new URL(row.url);
+          const platform = row.platform.toLowerCase();
+          const slug = parsed.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+          if (!slug) continue;
+          const key = platform + ":" + parsed.origin.toLowerCase() + "/" + slug;
+          if (!unique.has(key)) unique.set(key, { platform, slug });
+        } catch {}
+      }
+      const channels = [...unique.values()];
+      let online = 0;
+      const kick = channels.filter((c) => c.platform === "kick");
+      if (kick.length) {
+        try {
+          const token = await appToken();
+          for (let i = 0; i < kick.length; i += 50) {
+            const batch = kick.slice(i, i + 50);
+            const url = new URL("https://api.kick.com/public/v1/channels");
+            batch.forEach((c) => url.searchParams.append("slug", c.slug));
+            const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+            const data = await response.json();
+            if (response.ok && Array.isArray(data.data)) {
+              online += data.data.filter((c: any) => c?.stream?.is_live === true).length;
+            }
+          }
+        } catch (error) {
+          console.error("Public Kick stats failed:", error);
+        }
+      }
+      const twitch = channels.filter((c) => c.platform === "twitch");
+      const twitchResults = await Promise.all(twitch.map(async (channel) => {
+        try {
+          const response = await fetch("https://decapi.me/twitch/uptime/" + encodeURIComponent(channel.slug) + "?offline_msg=STREAMHUB_OFFLINE");
+          if (!response.ok) return false;
+          const result = (await response.text()).trim();
+          return !!result && !/STREAMHUB_OFFLINE| is offline|offline|error|bad request|not found/i.test(result);
+        } catch {
+          return false;
+        }
+      }));
+      online += twitchResults.filter(Boolean).length;
+      return json({ streamers: channels.length, online });
     }
 
     if (action === "refresh_kick_token") {
