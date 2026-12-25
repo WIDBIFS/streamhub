@@ -20,7 +20,9 @@ Deno.serve(async (req) => {
     if (!clientId || !clientSecret) return json({ error: "Kick secrets are not configured in Supabase" }, 500);
 
     if (body.action === "check_youtube_statuses") {
-      const urls = Array.isArray(body.urls) ? [...new Set(body.urls.filter((value: unknown) => typeof value === "string" && value.length <= 500))].slice(0, 50) : [];
+      const urls = Array.isArray(body.urls)
+        ? [...new Set(body.urls.filter((value: unknown) => typeof value === "string" && value.length <= 500))].slice(0, 50)
+        : [];
       if (!urls.length) return json({ statuses: {} });
 
       const statuses: Record<string, string> = {};
@@ -35,6 +37,7 @@ Deno.serve(async (req) => {
             return;
           }
 
+          // /live redirects to the active watch page when YouTube can resolve the current stream.
           const liveUrl = new URL(path + "/live", "https://www.youtube.com");
           const page = await fetch(liveUrl, {
             headers: {
@@ -49,35 +52,36 @@ Deno.serve(async (req) => {
             throw new Error("YouTube returned a consent or verification page");
           }
 
-          // YouTube may redirect /live to the active watch page. Check the final URL first.
           const finalUrl = new URL(page.url);
           if (finalUrl.pathname === "/watch" && finalUrl.searchParams.has("v")) {
             statuses[value] = "online";
             return;
           }
 
-          // Otherwise inspect the actual player response, not the page canonical
-          // (which can still point to the channel even during a live stream).
+          // Parse ytInitialPlayerResponse with balanced braces (including escaped quotes).
           function extractJsonAfter(marker: string) {
             const markerIndex = html.indexOf(marker);
             if (markerIndex < 0) return null;
-            const start = html.indexOf("{", markerIndex + marker.length);
-            if (start < 0) return null;
+            const startIndex = html.indexOf("{", markerIndex + marker.length);
+            if (startIndex < 0) return null;
             let depth = 0;
             let inString = false;
             let escaped = false;
-            for (let i = start; i < html.length; i++) {
+            for (let i = startIndex; i < html.length; i++) {
               const char = html[i];
               if (inString) {
                 if (escaped) escaped = false;
-                else if (char === "\\\\") escaped = true;
+                else if (char === "\\") escaped = true;
                 else if (char === '"') inString = false;
                 continue;
               }
               if (char === '"') inString = true;
               else if (char === "{") depth++;
-              else if (char === "}" && --depth === 0) {
-                try { return JSON.parse(html.slice(start, i + 1)); } catch { return null; }
+              else if (char === "}") {
+                depth--;
+                if (depth === 0) {
+                  try { return JSON.parse(html.slice(startIndex, i + 1)); } catch { return null; }
+                }
               }
             }
             return null;
@@ -86,18 +90,21 @@ Deno.serve(async (req) => {
           const player = extractJsonAfter("ytInitialPlayerResponse");
           const isLive = player?.videoDetails?.isLive === true
             || player?.microformat?.playerMicroformatRenderer?.liveBroadcastDetails?.isLiveNow === true;
-          if (isLive) {
+          if (isLive || /"isLive"\s*:\s*true|"isLiveNow"\s*:\s*true/.test(html)) {
             statuses[value] = "online";
             return;
           }
 
-          const canonical = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)
-            || html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i);
-          if (!canonical?.[1]) throw new Error("YouTube live status could not be determined");
-          const canonicalUrl = new URL(canonical[1], "https://www.youtube.com");
-          statuses[value] = canonicalUrl.pathname === "/watch" && canonicalUrl.searchParams.has("v")
-            ? "online"
-            : "offline";
+          // A channel page's canonical URL is not evidence that the channel is offline.
+          // Only report offline when YouTube explicitly provides a non-live player response.
+          if (player?.videoDetails && player?.videoDetails?.isLive === false) {
+            statuses[value] = "offline";
+            return;
+          }
+
+          // YouTube sometimes serves a channel shell instead of redirecting /live.
+          // Treat this as an inconclusive check, not as offline.
+          throw new Error("YouTube did not provide a conclusive live status");
         } catch (error) {
           statuses[value] = "error";
           console.error("YouTube channel check failed:", value, error);
