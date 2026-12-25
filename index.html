@@ -17,7 +17,7 @@
         <span>stream<span class="brand-accent">hub</span></span>
       </a>
       <div class="topbar-right">
-        <span class="sync-indicator"><i></i> Мониторинг готовится</span>
+        <span class="sync-indicator"><i></i> <span id="connectionLabel">Подключение к базе…</span></span>
         <button class="button button-quiet" id="notificationsButton" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
           <span id="notificationsLabel">Уведомления</span>
@@ -93,7 +93,7 @@
       <select class="field" id="streamerPlatform" name="platform" required>
         <option value="Twitch">Twitch</option><option value="Kick">Kick</option><option value="YouTube">YouTube</option><option value="W.TV">W.TV</option><option value="Gosh">Gosh</option>
       </select>
-      <p class="form-note">Пока канал сохранится в этом браузере. Проверку онлайн-статуса подключим отдельно.</p>
+      <p class="form-note">Канал появится в общей базе и будет виден всем посетителям сайта.</p>
       <div class="modal-actions"><button class="button button-quiet" id="cancelDialog" type="button">Отмена</button><button class="button button-primary" type="submit">Сохранить канал</button></div>
     </form>
   </dialog>
