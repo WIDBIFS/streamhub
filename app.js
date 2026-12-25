@@ -404,6 +404,7 @@ function renderMultiStream() {
 }
 function setActiveView(view) {
   const multi = view === "multi";
+  document.body.classList.toggle("multi-view", multi);
   document.getElementById("directory").classList.toggle("hidden", multi);
   document.getElementById("multiStreamSection").classList.toggle("hidden", !multi);
   document.querySelectorAll("[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
