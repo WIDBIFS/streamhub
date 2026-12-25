@@ -153,7 +153,6 @@ function safeUrl(value) {
   } catch { return null; }
 }
 async function loadPublicStats() {
-  if (localStorage.getItem(KICK_SESSION_KEY)) return;
   try {
     const response = await fetch(KICK_FUNCTION_URL, {
       method: "POST",
@@ -162,12 +161,16 @@ async function loadPublicStats() {
     });
     if (!response.ok) throw new Error("Stats request failed: " + response.status);
     const result = await response.json();
+    const userCount = document.getElementById("userCount");
+    if (userCount) userCount.textContent = Number.isFinite(result.users) ? result.users : "—";
     if (!localStorage.getItem(KICK_SESSION_KEY)) {
       document.getElementById("totalCount").textContent = Number.isFinite(result.streamers) ? result.streamers : "—";
       document.getElementById("onlineCount").textContent = Number.isFinite(result.online) ? result.online : "—";
     }
   } catch (error) {
     console.error("Public streamer stats failed:", error);
+    const userCount = document.getElementById("userCount");
+    if (userCount) userCount.textContent = "—";
     if (!localStorage.getItem(KICK_SESSION_KEY)) {
       document.getElementById("totalCount").textContent = "—";
       document.getElementById("onlineCount").textContent = "—";
@@ -663,7 +666,6 @@ const KICK_CLIENT_ID = "01MAQ75M64GPGBTX4G2XVPT0FC";
 const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
 const KICK_AUTH_URL = "https://id.kick.com/oauth/authorize";
 const KICK_FUNCTION_URL = SUPABASE_URL + "/functions/v1/kick-auth";
-loadPublicStats();
 const KICK_PROFILE_KEY = "streamhub.kick.profile.v1";
 const KICK_SESSION_KEY = "streamhub.kick.session.v1";
 loadPublicStats();
