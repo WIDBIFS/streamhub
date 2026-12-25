@@ -31,3 +31,5 @@
 .multi-stream-card iframe{display:block;width:100%;aspect-ratio:16/9;border:0;background:#090a0e}
 .multi-stream-unavailable{aspect-ratio:16/9;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-size:12px;background:#11131a}
 @media(max-width:760px){.multi-stream-grid{grid-template-columns:1fr}.view-tabs{margin-top:-12px}}
+
+.multi-stream-card{cursor:grab}.multi-stream-card.dragging{opacity:.45;border-color:var(--accent)}
