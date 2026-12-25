@@ -4,7 +4,39 @@ const platforms = ["Twitch", "Kick", "YouTube", "W.TV"];
 let channels = [];
 let activePlatform = "all";
 let remoteReady = false;
-const channelStatuses = new Map();
+const lastConfirmedStatuses = new Map();
+function sendStreamOnlineNotification(channel) {
+  if (!channel || !("Notification" in window) || Notification.permission !== "granted") return;
+  const notification = new Notification(channel.name + " вышел в эфир", {
+    body: channel.platform + " — стрим начался",
+    icon: channelAvatars.get(channel.url) || undefined,
+    tag: "streamhub-" + channel.id,
+    renotify: false
+  });
+  notification.onclick = () => {
+    window.focus();
+    window.open(channel.url, "_blank", "noopener,noreferrer");
+    notification.close();
+  };
+}
+const channelStatuses = new Proxy(new Map(), {
+  get(target, property) {
+    if (property === "set") return (id, status) => {
+      const key = String(id);
+      if (status === "online" || status === "offline") {
+        const previous = lastConfirmedStatuses.get(key);
+        if (previous === "offline" && status === "online") {
+          sendStreamOnlineNotification(channels.find(channel => String(channel.id) === key));
+        }
+        lastConfirmedStatuses.set(key, status);
+      }
+      target.set(key, status);
+      return channelStatuses;
+    };
+    const value = Reflect.get(target, property, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  }
+});
 const channelAvatars = new Map();
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
@@ -435,14 +467,25 @@ form.addEventListener("submit", async event => {
   checkWTVStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
+function updateNotificationsLabel() {
+  const label = document.getElementById("notificationsLabel");
+  if (!("Notification" in window)) label.textContent = "Не поддерживаются";
+  else if (Notification.permission === "granted") label.textContent = "Уведомления включены";
+  else if (Notification.permission === "denied") label.textContent = "Разреши в настройках браузера";
+  else label.textContent = "Уведомления";
+}
 document.getElementById("notificationsButton").addEventListener("click", async () => {
   const label = document.getElementById("notificationsLabel");
   if (!("Notification" in window)) { label.textContent = "Не поддерживаются"; return; }
-  if (Notification.permission === "granted") { label.textContent = "Уведомления включены"; return; }
   if (Notification.permission === "denied") { label.textContent = "Разреши в настройках браузера"; return; }
-  const permission = await Notification.requestPermission();
-  label.textContent = permission === "granted" ? "Уведомления включены" : "Уведомления выключены";
+  if (Notification.permission === "default") {
+    const permission = await Notification.requestPermission();
+    label.textContent = permission === "granted" ? "Уведомления включены" : "Уведомления выключены";
+    return;
+  }
+  label.textContent = "Уведомления включены";
 });
+updateNotificationsLabel();
 
 const WTV_FUNCTION_URL = SUPABASE_URL + "/functions/v1/wtv-status";
 
