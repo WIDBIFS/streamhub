@@ -9,6 +9,7 @@ const channelStatuses = new Map();
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
 let youtubeCheckTimer = null;
+let wtvCheckTimer = null;
 
 const grid = document.getElementById("streamerGrid");
 const emptyState = document.getElementById("emptyState");
@@ -64,6 +65,7 @@ async function loadRemoteChannels() {
   checkTwitchStatuses();
   checkKickStatuses();
   checkYouTubeStatuses();
+  checkWTVStatuses();
 }
 async function deleteChannel(channel) {
   if (!confirm("Удалить канал «" + channel.name + "»? Он исчезнет из общей ленты для всех посетителей.")) return;
@@ -115,7 +117,7 @@ function render() {
     const status = document.createElement("span");
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
-    if (["Twitch", "Kick", "YouTube"].includes(channel.platform)) {
+    if (["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform)) {
       status.textContent = channelStatus === "online" ? "В эфире"
         : channelStatus === "offline" ? "Не в эфире"
         : channelStatus === "error" ? "Ошибка проверки"
@@ -146,7 +148,7 @@ function render() {
     grid.append(card);
   });
   document.getElementById("totalCount").textContent = channels.length;
-  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick", "YouTube"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
+  document.getElementById("onlineCount").textContent = channels.filter(channel => ["Twitch", "Kick", "YouTube", "W.TV"].includes(channel.platform) && channelStatuses.get(String(channel.id)) === "online").length;
   document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
@@ -341,6 +343,7 @@ form.addEventListener("submit", async event => {
   checkTwitchStatuses();
   checkKickStatuses();
   checkYouTubeStatuses();
+  checkWTVStatuses();
 });
 document.getElementById("streamerUrl").addEventListener("input", event => event.target.setCustomValidity(""));
 document.getElementById("notificationsButton").addEventListener("click", async () => {
@@ -351,6 +354,52 @@ document.getElementById("notificationsButton").addEventListener("click", async (
   const permission = await Notification.requestPermission();
   label.textContent = permission === "granted" ? "Уведомления включены" : "Уведомления выключены";
 });
+
+const WTV_FUNCTION_URL = SUPABASE_URL + "/functions/v1/wtv-status";
+
+function getWTVSlug(channel) {
+  try {
+    const url = new URL(channel.url);
+    if (!["w.tv", "www.w.tv"].includes(url.hostname.toLowerCase())) return null;
+    const parts = url.pathname.split("/").filter(Boolean);
+    let slug = parts[0] || "";
+    if (["channel", "channels"].includes(slug.toLowerCase())) slug = parts[1] || "";
+    if (slug.startsWith("@")) slug = slug.slice(1);
+    return /^[a-zA-Z0-9_-]{1,60}$/.test(slug) ? slug.toLowerCase() : null;
+  } catch { return null; }
+}
+
+async function checkWTVStatuses() {
+  const wtvChannels = channels.filter(channel => channel.platform === "W.TV");
+  const entries = wtvChannels.map(channel => ({ channel, slug: getWTVSlug(channel) }));
+  entries.forEach(({ channel, slug }) => channelStatuses.set(String(channel.id), slug ? "checking" : "error"));
+  const valid = entries.filter(item => item.slug);
+  for (let i = 0; i < valid.length; i += 50) {
+    const group = valid.slice(i, i + 50);
+    try {
+      const response = await fetch(WTV_FUNCTION_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_KEY,
+          Authorization: "Bearer " + SUPABASE_KEY
+        },
+        body: JSON.stringify({ slugs: group.map(item => item.slug) })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "w.tv status request failed");
+      for (const item of group) {
+        const status = result.statuses?.[item.slug];
+        channelStatuses.set(String(item.channel.id), status === "online" ? "online" : status === "offline" ? "offline" : "error");
+      }
+    } catch (error) {
+      console.error("w.tv status check failed:", error);
+      group.forEach(item => channelStatuses.set(String(item.channel.id), "error"));
+    }
+  }
+  render();
+  if (!wtvCheckTimer) wtvCheckTimer = setInterval(checkWTVStatuses, 60000);
+}
 
 const KICK_CLIENT_ID = "01MAQ75M64GPGBTX4G2XVPT0FC";
 const KICK_REDIRECT_URI = "https://widbifs.github.io/streamhub/";
