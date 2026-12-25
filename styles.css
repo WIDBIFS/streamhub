@@ -41,3 +41,7 @@
 body.multi-view .hero{min-height:0;max-height:0;padding-top:0;padding-bottom:0;margin:0;opacity:0;pointer-events:none}
 body.multi-view .stats{max-height:0;padding-top:0;padding-bottom:0;margin-top:0;margin-bottom:0;border-width:0;opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.hero,.stats{transition:none}}
+
+
+/* Keep view tabs below the site header in multi-stream mode. */
+body.multi-view .view-tabs{position:relative;z-index:1;margin:18px 0 24px}
