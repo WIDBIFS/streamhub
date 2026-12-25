@@ -9,3 +9,6 @@
 
 .delete-channel{color:#d58b91;border-color:#493137;background:#241b21}
 .delete-channel:hover{color:#fff;background:#6b303b;border-color:#8e4653}
+
+/* Channel avatars and live status */
+.avatar{overflow:hidden;padding:0;background:#222530}.avatar-image{display:block;width:100%;height:100%;object-fit:cover}.streamer-status[data-status="online"]{color:#65d6a1;font-weight:700}.streamer-status[data-status="offline"]{color:#858a9b}.streamer-status[data-status="error"]{color:#e39a9a}
