@@ -6,6 +6,22 @@ const corsHeaders = {
 };
 
 const expectedRedirect = "https://widbifs.github.io/streamhub/";
+
+function validChannelUrl(platform: unknown, value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    const allowed = platform === "Twitch"
+      ? host === "twitch.tv" || host === "www.twitch.tv"
+      : platform === "Kick"
+        ? host === "kick.com" || host === "www.kick.com"
+        : false;
+    const parts = url.pathname.split("/").filter(Boolean);
+    return allowed && parts.length === 1 && /^[a-zA-Z0-9_.-]{1,60}$/.test(parts[0]);
+  } catch { return false; }
+}
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -64,6 +80,62 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const action = body.action;
 
+
+    if (action === "stream_details") {
+      const requested = Array.isArray(body.channels) ? body.channels.slice(0, 50) : [];
+      const valid = requested.filter((c: any) => validChannelUrl(c?.platform, c?.url));
+      const details: Record<string, any> = {};
+      const kick = valid.filter((c: any) => c.platform === "Kick");
+      if (kick.length) {
+        try {
+          const token = await appToken();
+          for (let i = 0; i < kick.length; i += 50) {
+            const batch = kick.slice(i, i + 50);
+            const url = new URL("https://api.kick.com/public/v1/channels");
+            batch.forEach((c: any) => url.searchParams.append("slug", new URL(c.url).pathname.split("/").filter(Boolean)[0]));
+            const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+            const data = await response.json();
+            if (!response.ok || !Array.isArray(data.data)) throw new Error(data.message || "Kick channels API failed");
+            for (const channel of data.data) {
+              const slug = String(channel.slug || "").toLowerCase();
+              details["Kick:" + slug] = {
+                isLive: channel.stream?.is_live === true,
+                viewers: channel.stream?.is_live === true && Number.isFinite(channel.stream?.viewer_count) ? channel.stream.viewer_count : null,
+                category: channel.stream?.is_live === true ? (channel.category?.name || null) : null,
+                title: channel.stream?.is_live === true ? (channel.stream_title || channel.stream?.title || null) : null
+              };
+            }
+          }
+        } catch (error) {
+          console.error("Kick stream details failed:", error);
+        }
+      }
+      const twitch = valid.filter((c: any) => c.platform === "Twitch");
+      await Promise.all(twitch.map(async (channel: any) => {
+        const slug = new URL(channel.url).pathname.split("/").filter(Boolean)[0].toLowerCase();
+        try {
+          const endpoints = ["viewercount", "game", "title"];
+          const values = await Promise.all(endpoints.map(async endpoint => {
+            const response = await fetch("https://decapi.me/twitch/" + endpoint + "/" + encodeURIComponent(slug), { headers: { "Cache-Control": "no-cache" } });
+            if (!response.ok) throw new Error("Twitch metadata request failed");
+            return (await response.text()).trim();
+          }));
+          const offline = /\bis offline\b|STREAMHUB_OFFLINE|offline/i.test(values[0]);
+          const viewers = offline ? null : Number(values[0].replace(/[^0-9]/g, ""));
+          const clean = (value: string) => !value || /^(error|not found|unknown|none|null)$/i.test(value) ? null : value;
+          details["Twitch:" + slug] = {
+            isLive: !offline && Number.isFinite(viewers),
+            viewers: !offline && Number.isFinite(viewers) ? viewers : null,
+            category: offline ? null : clean(values[1]),
+            title: offline ? null : clean(values[2])
+          };
+        } catch (error) {
+          console.error("Twitch stream details failed:", slug, error);
+        }
+      }));
+      return json({ details });
+    }
+
     if (action === "check_statuses") {
       const slugs = Array.isArray(body.slugs)
         ? [...new Set(body.slugs.filter((s: unknown) => typeof s === "string" && /^[a-zA-Z0-9_-]{1,25}$/.test(s)))].slice(0, 50)
@@ -82,7 +154,9 @@ Deno.serve(async (req) => {
     }
 
     if (action === "channel_avatars") {
-      const channels = Array.isArray(body.channels) ? body.channels.filter((c: any) => c?.platform === "Kick" && typeof c.url === "string").slice(0, 50) : [];
+      const channels = Array.isArray(body.channels)
+        ? body.channels.filter((c: any) => c?.platform === "Kick" && validChannelUrl("Kick", c.url)).slice(0, 50)
+        : [];
       const slugs = channels.map((c: any) => {
         try { return { url: c.url, slug: new URL(c.url).pathname.split("/").filter(Boolean)[0] }; } catch { return null; }
       }).filter((x: any) => x && /^[a-zA-Z0-9_-]{1,60}$/.test(x.slug));
@@ -133,7 +207,7 @@ Deno.serve(async (req) => {
       }
       const unique = new Map<string, { platform: string; slug: string }>();
       for (const row of Array.isArray(rows) ? rows : []) {
-        if (typeof row?.platform !== "string" || typeof row?.url !== "string") continue;
+        if (!validChannelUrl(row?.platform, row?.url)) continue;
         try {
           const parsed = new URL(row.url);
           const platform = row.platform.toLowerCase();
@@ -210,8 +284,10 @@ Deno.serve(async (req) => {
     }
     if (action === "channels_add") {
       const { name, url, platform } = body;
-      if (typeof name !== "string" || name.length < 1 || name.length > 60 || typeof url !== "string" || !/^https?:\/\//i.test(url) || !["Twitch", "Kick"].includes(platform)) {
-        return json({ error: "Некорректные данные канала" }, 400);
+      if (typeof name !== "string" || !/^[a-zA-Z0-9_.-]{1,60}$/.test(name) ||
+          typeof url !== "string" || !validChannelUrl(platform, url) ||
+          new URL(url).pathname.split("/").filter(Boolean)[0]?.toLowerCase() !== name.toLowerCase()) {
+        return json({ error: "Некорректная ссылка или имя канала" }, 400);
       }
       const rows = await db("channels", {
         method: "POST",
