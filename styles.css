@@ -38,3 +38,8 @@ body.multi-view .view-tabs{position:relative;z-index:1;margin:18px 0 24px}
 .streamer-info{align-self:center}.streamer-card{align-items:center}
 @media(max-width:470px){.streamer-live-title{-webkit-line-clamp:2}.streamer-live-details{margin-top:6px}}
 @media(max-width:760px){.multi-stream-grid{grid-template-columns:1fr}.view-tabs{margin-top:-12px}}
+
+.notification-settings{display:flex;flex-direction:column;gap:6px;min-width:132px;margin:2px 0}
+.notification-option{display:flex;align-items:center;gap:6px;color:#66736a;font-size:10px;line-height:1.2;white-space:nowrap;cursor:pointer}
+.notification-option input{width:13px;height:13px;margin:0;accent-color:#22a653;cursor:pointer}
+.streamer-actions{flex-wrap:wrap}
