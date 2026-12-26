@@ -56,28 +56,6 @@ async function kickUser(accessToken: string) {
 async function appToken() {
   return (await kickToken({ grant_type: "client_credentials" })).access_token as string;
 }
-async function twitchAppToken() {
-  const clientId = Deno.env.get("TWITCH_CLIENT_ID");
-  const clientSecret = Deno.env.get("TWITCH_CLIENT_SECRET");
-  if (!clientId || !clientSecret) throw new Error("Twitch API credentials are not configured in Supabase");
-  const response = await fetch("https://id.twitch.tv/oauth2/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "client_credentials" }),
-  });
-  const data = await response.json();
-  if (!response.ok || !data.access_token) throw new Error(data.message || data.error || "Twitch app token request failed");
-  return { accessToken: data.access_token as string, clientId };
-}
-async function twitchUser(login: string, token: { accessToken: string; clientId: string }) {
-  const url = new URL("https://api.twitch.tv/helix/users");
-  url.searchParams.set("login", login);
-  const response = await fetch(url, { headers: { "Client-Id": token.clientId, Authorization: "Bearer " + token.accessToken } });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.message || "Twitch Get Users request failed");
-  const user = Array.isArray(data.data) ? data.data[0] : null;
-  return typeof user?.display_name === "string" && user.display_name.trim() ? user.display_name.trim() : null;
-}
 async function db(path: string, init: RequestInit = {}) {
   const response = await fetch(supabaseUrl + "/rest/v1/" + path, {
     ...init,
@@ -155,15 +133,6 @@ Deno.serve(async (req) => {
         }
       }
       const twitch = valid.filter((c: any) => c.platform === "Twitch");
-      let twitchToken: { accessToken: string; clientId: string } | null = null;
-      if (twitch.length) {
-        try {
-          twitchToken = await twitchAppToken();
-        } catch (error) {
-          // Existing Twitch stream metadata remains available without these credentials.
-          console.error("Twitch display-name API unavailable:", error);
-        }
-      }
       await Promise.all(twitch.map(async (channel: any) => {
         const slug = new URL(channel.url).pathname.split("/").filter(Boolean)[0].toLowerCase();
         try {
@@ -182,14 +151,6 @@ Deno.serve(async (req) => {
             category: offline ? null : clean(values[1]),
             title: offline ? null : clean(values[2])
           };
-          if (twitchToken) {
-            try {
-              const displayName = await twitchUser(slug, twitchToken);
-              if (displayName) detail.displayName = displayName;
-            } catch (error) {
-              console.error("Twitch display-name lookup failed:", slug, error);
-            }
-          }
           details["Twitch:" + slug] = detail;
         } catch (error) {
           console.error("Twitch stream details failed:", slug, error);
