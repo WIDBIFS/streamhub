@@ -67,6 +67,16 @@ async function sendCategoryPush(row: any, channel: any, previousCategory: string
   const endpoint = validatePushEndpoint(row.subscription?.endpoint);
   await webpush.sendNotification({ ...row.subscription, endpoint }, payload, { TTL: 3600 });
 }
+async function sendLivePush(row: any, channel: any) {
+  const payload = JSON.stringify({
+    title: channel.name + " начал трансляцию",
+    body: "Сейчас в эфире на " + channel.platform,
+    url: channel.url,
+    tag: "streamhub-live-" + channel.id,
+  });
+  const endpoint = validatePushEndpoint(row.subscription?.endpoint);
+  await webpush.sendNotification({ ...row.subscription, endpoint }, payload, { TTL: 3600 });
+}
 async function getKickToken() {
   const r = await fetch("https://id.kick.com/oauth/token", {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -171,7 +181,7 @@ async function categoryOf(channel: any, kickToken: string): Promise<string | nul
 async function poll() {
   if (!supa || !service || !kickId || !kickSecret || !privateKey) throw new Error("Required server secrets are missing");
   configurePush();
-  const channels = await db("channels?select=id,name,url,platform,owner_kick_id&owner_kick_id=not.is.null");
+  const channels = await db("channels?select=id,name,url,platform,owner_kick_id,notify_live,notify_category&owner_kick_id=not.is.null");
   const subscriptions = await db("streamhub_push_subscriptions?select=owner_kick_id,endpoint,subscription");
   const kickToken = await getKickToken();
   let checked = 0, notified = 0, errors = 0;
@@ -181,6 +191,9 @@ async function poll() {
     const previousRows = await db("streamhub_channel_states?select=status,category&channel_id=eq." + encodeURIComponent(channel.id));
     const previous = previousRows?.[0]?.status;
     const previousCategory = typeof previousRows?.[0]?.category === "string" ? previousRows[0].category : null;
+    const notifyLive = channel.notify_live !== false;
+    const notifyCategory = channel.notify_category === true;
+    const liveStarted = previous === "offline" && current === "online";
     const currentCategory = current === "online" ? await categoryOf(channel, kickToken) : null;
     const categoryChanged = previous === "online" && current === "online" &&
       !!previousCategory && !!currentCategory &&
@@ -196,15 +209,18 @@ async function poll() {
       }),
     });
     checked++;
-    if (categoryChanged) {
+    if ((liveStarted && notifyLive) || (categoryChanged && notifyCategory)) {
       const owners = subscriptions.filter((s: any) => String(s.owner_kick_id) === String(channel.owner_kick_id));
       for (const row of owners) {
-        try { await sendCategoryPush(row, channel, previousCategory!, currentCategory!); notified++; }
-        catch (e) {
+        try {
+          if (liveStarted && notifyLive) await sendLivePush(row, channel);
+          if (categoryChanged && notifyCategory) await sendCategoryPush(row, channel, previousCategory!, currentCategory!);
+          notified++;
+        } catch (e) {
           const status = (e as any)?.statusCode;
           if (status === 404 || status === 410) {
             await db("streamhub_push_subscriptions?endpoint=eq." + encodeURIComponent(row.endpoint), { method: "DELETE" });
-          } else console.error("Category push delivery failed", status, e);
+          } else console.error("Push delivery failed", status, e);
         }
       }
     }
@@ -228,6 +244,31 @@ Deno.serve(async (req: Request) => {
     }
     const owner = await ownerFromKick(req);
     if (!owner) return json({ error: "Kick authorization required" }, 401);
+    if (body.action === "preferences_get") {
+      const rows = await db("channels?select=id,notify_live,notify_category&owner_kick_id=eq." + encodeURIComponent(owner));
+      return json({ preferences: (rows || []).map((row: any) => ({
+        channel_id: row.id,
+        notify_live: row.notify_live !== false,
+        notify_category: row.notify_category === true
+      })) });
+    }
+    if (body.action === "preferences_update") {
+      const channelId = typeof body.channel_id === "string" ? body.channel_id : "";
+      const preference = body.preference;
+      const enabled = body.enabled;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(channelId) ||
+          !["notify_live", "notify_category"].includes(preference) || typeof enabled !== "boolean") {
+        return json({ error: "Invalid notification preference" }, 400);
+      }
+      const owned = await db("channels?select=id&id=eq." + encodeURIComponent(channelId) + "&owner_kick_id=eq." + encodeURIComponent(owner));
+      if (!owned?.length) return json({ error: "Channel not found" }, 404);
+      await db("channels?id=eq." + encodeURIComponent(channelId) + "&owner_kick_id=eq." + encodeURIComponent(owner), {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ [preference]: enabled })
+      });
+      return json({ success: true, channel_id: channelId, preference, enabled });
+    }
     if (body.action === "test") {
       configurePush();
       const rows = await db("streamhub_push_subscriptions?select=endpoint,subscription&owner_kick_id=eq." + encodeURIComponent(owner));
