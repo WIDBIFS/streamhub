@@ -67,3 +67,11 @@ body.multi-view .view-tabs{position:relative;z-index:1;margin:18px 0 24px}
 .notification-menu.notifications-all-enabled > .notification-trigger svg {
   stroke: #53fc18;
 }
+
+/* Красный колокольчик означает, что оба типа уведомлений отключены. */
+.notification-menu.notifications-none-enabled > .notification-trigger {
+  color: #ff4d4f;
+}
+.notification-menu.notifications-none-enabled > .notification-trigger svg {
+  stroke: #ff4d4f;
+}
