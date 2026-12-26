@@ -325,7 +325,7 @@ function render() {
         menuTitle.textContent = "Уведомления";
         settings.append(menuTitle);
         const prefs = notificationPreferences.get(String(channel.id)) || { notify_live: true, notify_category: false };
-        notificationMenu.classList.toggle("notifications-disabled", !prefs.notify_live && !prefs.notify_category);
+        notificationMenu.classList.toggle("notifications-all-enabled", prefs.notify_live && prefs.notify_category);
         [
           { key: "notify_live", label: "Начало трансляции" },
           { key: "notify_category", label: "Смена категории" }
