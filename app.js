@@ -121,7 +121,14 @@ async function loadRemoteChannels() {
   }
   try {
     const result = await kickApi("channels_list");
-    channels = Array.isArray(result.channels) ? result.channels.filter(channel => platforms.includes(channel.platform)) : [];
+    channels = Array.isArray(result.channels)
+      ? result.channels.filter(channel =>
+          platforms.includes(channel.platform) &&
+          typeof channel.name === "string" &&
+          validatedChannelUrl(channel.url, channel.platform) &&
+          channel.name.toLowerCase() === new URL(channel.url).pathname.split("/").filter(Boolean)[0]?.toLowerCase()
+        )
+      : [];
     remoteReady = true;
   } catch (error) {
     console.error(error);
@@ -149,7 +156,22 @@ async function deleteChannel(channel) {
 function safeUrl(value) {
   try {
     const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) ? url.href : null;
+    return url.protocol === "https:" && !url.username && !url.password && !url.port ? url.href : null;
+  } catch { return null; }
+}
+function validatedChannelUrl(value, platform) {
+  const safe = safeUrl(value);
+  if (!safe) return null;
+  try {
+    const url = new URL(safe);
+    const host = url.hostname.toLowerCase();
+    const allowed = platform === "Twitch"
+      ? host === "twitch.tv" || host === "www.twitch.tv"
+      : platform === "Kick"
+        ? host === "kick.com" || host === "www.kick.com"
+        : false;
+    const parts = url.pathname.split("/").filter(Boolean);
+    return allowed && parts.length === 1 && /^[a-zA-Z0-9_.-]{1,60}$/.test(parts[0]) ? url.href : null;
   } catch { return null; }
 }
 async function loadPublicStats() {
@@ -207,11 +229,17 @@ function render() {
     avatarImage.src = channelAvatars.get(channel.url) || ("https://unavatar.io/" + provider + "/" + encodeURIComponent(avatarSlug));
     avatarImage.onerror = () => {
       avatarImage.remove();
-      const marks = {
-        Twitch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 2 1 6v15h5v3h3l3-3h4l7-7V2H3zm18 11-4 4h-5l-3 3v-3H5V4h16v9zM10 7h2v5h-2zm5 0h2v5h-2z"/></svg>',
-        Kick: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#53fc18" d="M4 3h6v6h2V6h3V3h5v6h-3v3h-3v3h3v3h3v3h-6v-3h-2v3H6V3z"/></svg>',
-      };
-      avatar.innerHTML = marks[channel.platform] || "";
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      const path = document.createElementNS(svgNS, "path");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      path.setAttribute("fill", channel.platform === "Kick" ? "#53fc18" : "currentColor");
+      path.setAttribute("d", channel.platform === "Twitch"
+        ? "M3 2 1 6v15h5v3h3l3-3h4l7-7V2H3zm18 11-4 4h-5l-3 3v-3H5V4h16v9zM10 7h2v5h-2zm5 0h2v5h-2z"
+        : "M4 3h6v6h2V6h3V3h5v6h-3v3h-3v3h3v3h3v3h-6v-3h-2v3H6V3z");
+      svg.append(path);
+      avatar.append(svg);
       avatar.classList.add("platform-avatar");
     };
     avatar.append(avatarImage);
@@ -310,13 +338,14 @@ function toggleMultiStream(channel) {
 }
 function getMultiEmbed(channel) {
   try {
-    const url = new URL(channel.url);
-    const host = url.hostname.toLowerCase().replace(/^www\\./, "");
+    const safe = validatedChannelUrl(channel.url, channel.platform);
+    if (!safe) return null;
+    const url = new URL(safe);
     const slug = url.pathname.split("/").filter(Boolean)[0];
-    if (channel.platform === "Twitch" && host.endsWith("twitch.tv") && slug) {
+    if (channel.platform === "Twitch") {
       return "https://player.twitch.tv/?channel=" + encodeURIComponent(slug) + "&parent=" + encodeURIComponent(location.hostname) + "&autoplay=true&muted=true";
     }
-    if (channel.platform === "Kick" && host.endsWith("kick.com") && slug) {
+    if (channel.platform === "Kick") {
       return "https://player.kick.com/" + encodeURIComponent(slug) + "?muted=true";
     }
   } catch {}
@@ -535,22 +564,13 @@ function detectChannel(value) {
   const safe = safeUrl(value);
   if (!safe) return null;
   const parsed = new URL(safe);
-  const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+  const host = parsed.hostname.toLowerCase();
   const parts = parsed.pathname.split("/").filter(Boolean);
   let platform = null;
-  let name = "";
-
-  if (host === "twitch.tv") {
-    platform = "Twitch";
-    name = parts[0] || "";
-  } else if (host === "kick.com") {
-    platform = "Kick";
-    name = parts[0] || "";
-  }
-
-  if (!platform || !platforms.includes(platform) || !name) return null;
-  if (!/^[a-zA-Z0-9_.-]{1,60}$/.test(name)) return null;
-  return { url: safe, platform, name };
+  if (host === "twitch.tv" || host === "www.twitch.tv") platform = "Twitch";
+  else if (host === "kick.com" || host === "www.kick.com") platform = "Kick";
+  if (!platform || parts.length !== 1 || !validatedChannelUrl(safe, platform)) return null;
+  return { url: safe, platform, name: parts[0] };
 }
 
 form.addEventListener("submit", async event => {
