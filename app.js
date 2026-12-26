@@ -302,12 +302,31 @@ function render() {
     remove.setAttribute("aria-label", "Удалить канал " + channel.name);
     remove.addEventListener("click", () => deleteChannel(channel));
     if (["Twitch", "Kick"].includes(channel.platform)) {
+      const multiAdd = document.createElement("button");
+      multiAdd.className = "icon-button multi-add";
+      multiAdd.type = "button";
+      multiAdd.textContent = multiStreamIds.includes(String(channel.id)) ? "✓" : "+";
+      multiAdd.title = multiStreamIds.includes(String(channel.id)) ? "Убрать из мультистрима" : "Добавить в мультистрим";
+      multiAdd.setAttribute("aria-label", multiAdd.title + ": " + channel.name);
+      multiAdd.addEventListener("click", () => toggleMultiStream(channel));
+
       if (localStorage.getItem(KICK_SESSION_KEY)) {
+        const notificationMenu = document.createElement("details");
+        notificationMenu.className = "notification-menu";
+        const trigger = document.createElement("summary");
+        trigger.className = "icon-button notification-trigger";
+        trigger.textContent = "♧";
+        trigger.title = "Настройки уведомлений";
+        trigger.setAttribute("aria-label", "Настройки уведомлений для " + channel.name);
         const settings = document.createElement("div");
         settings.className = "notification-settings";
+        const menuTitle = document.createElement("div");
+        menuTitle.className = "notification-menu-title";
+        menuTitle.textContent = "Уведомления";
+        settings.append(menuTitle);
         const prefs = notificationPreferences.get(String(channel.id)) || { notify_live: true, notify_category: false };
         [
-          { key: "notify_live", label: "Начало стрима" },
+          { key: "notify_live", label: "Начало трансляции" },
           { key: "notify_category", label: "Смена категории" }
         ].forEach(item => {
           const setting = document.createElement("label");
@@ -321,16 +340,11 @@ function render() {
           setting.append(checkbox, caption);
           settings.append(setting);
         });
-        actions.append(settings);
+        notificationMenu.append(trigger, settings);
+        actions.append(link, multiAdd, notificationMenu, remove);
+      } else {
+        actions.append(link, multiAdd, remove);
       }
-      const multiAdd = document.createElement("button");
-      multiAdd.className = "icon-button multi-add";
-      multiAdd.type = "button";
-      multiAdd.textContent = multiStreamIds.includes(String(channel.id)) ? "✓" : "+";
-      multiAdd.title = multiStreamIds.includes(String(channel.id)) ? "Убрать из мультистрима" : "Добавить в мультистрим";
-      multiAdd.setAttribute("aria-label", multiAdd.title + ": " + channel.name);
-      multiAdd.addEventListener("click", () => toggleMultiStream(channel));
-      actions.append(link, multiAdd, remove);
     } else {
       actions.append(link, remove);
     }
