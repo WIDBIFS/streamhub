@@ -38,6 +38,9 @@ const channelStatuses = new Proxy(new Map(), {
   }
 });
 const channelAvatars = new Map();
+const channelDetails = new Map();
+let detailsCheckTimer = null;
+let detailsCheckRunning = false;
 let twitchCheckTimer = null;
 let kickCheckTimer = null;
 
@@ -139,6 +142,7 @@ async function loadRemoteChannels() {
   loadChannelAvatars();
   checkTwitchStatuses();
   checkKickStatuses();
+  checkStreamDetails();
 }
 async function deleteChannel(channel) {
   if (!confirm("Удалить канал «" + channel.name + "» из твоего списка?")) return;
@@ -252,6 +256,24 @@ function render() {
     platform.className = "streamer-platform";
     platform.textContent = channel.platform;
     info.append(name, platform);
+    const details = channelDetails.get(channel.url);
+    const liveDetails = document.createElement("div");
+    liveDetails.className = "streamer-live-details" + (details?.isLive ? "" : " hidden");
+    const detailMeta = document.createElement("div");
+    detailMeta.className = "streamer-live-meta";
+    const viewers = document.createElement("span");
+    viewers.className = "streamer-viewers";
+    viewers.textContent = details?.isLive && Number.isFinite(details.viewers) ? "● " + Number(details.viewers).toLocaleString("ru-RU") + " зрителей" : "";
+    const category = document.createElement("span");
+    category.className = "streamer-category";
+    category.textContent = details?.category || "";
+    detailMeta.append(viewers, category);
+    const streamTitle = document.createElement("div");
+    streamTitle.className = "streamer-live-title";
+    streamTitle.textContent = details?.title || "";
+    streamTitle.title = details?.title || "";
+    liveDetails.append(detailMeta, streamTitle);
+    info.append(liveDetails);
     const status = document.createElement("span");
     status.className = "streamer-status";
     const channelStatus = channelStatuses.get(String(channel.id));
@@ -541,6 +563,35 @@ async function checkKickStatuses() {
   }
   render();
   if (!kickCheckTimer) kickCheckTimer = setInterval(checkKickStatuses, 60000);
+}
+
+
+async function checkStreamDetails() {
+  if (detailsCheckRunning) return;
+  const targets = channels.filter(channel => ["Kick", "Twitch"].includes(channel.platform));
+  if (!targets.length) return;
+  detailsCheckRunning = true;
+  try {
+    const response = await fetch(KICK_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY },
+      body: JSON.stringify({ action: "stream_details", channels: targets.map(channel => ({ platform: channel.platform, url: channel.url })) })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Stream details request failed");
+    for (const channel of targets) {
+      const slug = new URL(channel.url).pathname.split("/").filter(Boolean)[0].toLowerCase();
+      const detail = result.details?.[channel.platform + ":" + slug];
+      if (detail && typeof detail === "object") channelDetails.set(channel.url, detail);
+      else channelDetails.delete(channel.url);
+    }
+    render();
+  } catch (error) {
+    console.error("Stream details refresh failed:", error);
+  } finally {
+    detailsCheckRunning = false;
+    if (!detailsCheckTimer) detailsCheckTimer = setInterval(checkStreamDetails, 60000);
+  }
 }
 
 function openDialog() {
