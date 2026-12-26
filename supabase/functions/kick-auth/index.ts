@@ -151,6 +151,34 @@ Deno.serve(async (req) => {
             category: offline ? null : clean(values[1]),
             title: offline ? null : clean(values[2])
           };
+
+          // Twitch web GraphQL lookup: public read-only client, no user OAuth token.
+          // Keep this optional so a GQL outage never breaks stream status/details.
+          try {
+            const gqlResponse = await fetch("https://gql.twitch.tv/gql", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "Client-ID": "kimne78kx3ncx6brgo4mv6wki5h1ko"
+              },
+              body: JSON.stringify({
+                query: "query UserByLogin($login: String!) { user(login: $login) { login displayName } }",
+                variables: { login: slug }
+              }),
+            });
+            if (gqlResponse.ok) {
+              const gqlData = await gqlResponse.json();
+              const displayName = gqlData?.data?.user?.displayName;
+              if (typeof displayName === "string" && displayName.trim()) {
+                detail.displayName = displayName.trim();
+              }
+            } else {
+              console.warn("Twitch GQL display-name lookup returned", gqlResponse.status, slug);
+            }
+          } catch (gqlError) {
+            console.warn("Twitch GQL display-name lookup failed:", slug, gqlError);
+          }
+
           details["Twitch:" + slug] = detail;
         } catch (error) {
           console.error("Twitch stream details failed:", slug, error);
