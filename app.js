@@ -315,7 +315,7 @@ function render() {
         notificationMenu.className = "notification-menu";
         const trigger = document.createElement("summary");
         trigger.className = "icon-button notification-trigger";
-        trigger.textContent = "♧";
+        trigger.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path><path d="M10 21h4"></path></svg>';
         trigger.title = "Настройки уведомлений";
         trigger.setAttribute("aria-label", "Настройки уведомлений для " + channel.name);
         const settings = document.createElement("div");
