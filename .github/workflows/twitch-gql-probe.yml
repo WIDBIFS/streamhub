@@ -1,0 +1,21 @@
+name: Temporary Twitch GQL probe
+on:
+  push:
+    paths:
+      - ".github/workflows/twitch-gql-probe.yml"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Twitch user by login
+        shell: bash
+        run: |
+          set -euo pipefail
+          for login in twitchdev shroud xqc; do
+            echo "LOGIN=$login"
+            curl --silent --show-error --max-time 20 'https://gql.twitch.tv/gql' \
+              -H 'Content-Type: application/json' \
+              -H 'Client-ID: kimne78kx3ncx6brgo4mv6wki5h1ko' \
+              --data-binary "{\"query\":\"query UserByLogin(\\$login: String!) { user(login: \\$login) { id login displayName } }\",\"variables\":{\"login\":\"$login\"}}" \
+              | python -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d,ensure_ascii=False)); sys.exit(1 if d.get("errors") or not d.get("data",{}).get("user") else 0)'
+          done
