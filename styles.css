@@ -59,11 +59,11 @@ body.multi-view .view-tabs{position:relative;z-index:1;margin:18px 0 24px}
 .streamer-card:has(.notification-menu[open]){position:relative;z-index:10}
 .streamer-card{overflow:visible}
 
-/* Красный колокольчик означает, что для канала отключены все уведомления. */
-.notification-trigger.notifications-disabled,
-.notification-menu.notifications-disabled > .notification-trigger {
-  color: #ef4444;
+
+/* Зеленый колокольчик означает, что включены оба типа уведомлений. */
+.notification-menu.notifications-all-enabled > .notification-trigger {
+  color: #53fc18;
 }
-.notification-menu.notifications-disabled > .notification-trigger svg {
-  stroke: #ef4444;
+.notification-menu.notifications-all-enabled > .notification-trigger svg {
+  stroke: #53fc18;
 }
