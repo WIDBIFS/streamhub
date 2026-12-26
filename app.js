@@ -2,6 +2,7 @@ const SUPABASE_URL = "https://srzyvxhmdrobxaeesgna.supabase.co";
 const SUPABASE_KEY = "sb_publishable_f8kiErzZozUhnKy1Ml_emw_BGKeE5uf";
 const platforms = ["Twitch", "Kick"];
 let channels = [];
+const notificationPreferences = new Map();
 let activePlatform = "all";
 let remoteReady = false;
 const lastConfirmedStatuses = new Map();
@@ -116,6 +117,7 @@ async function loadRemoteChannels() {
         )
       : [];
     remoteReady = true;
+    await loadNotificationPreferences();
   } catch (error) {
     console.error(error);
     channels = [];
@@ -300,6 +302,27 @@ function render() {
     remove.setAttribute("aria-label", "Удалить канал " + channel.name);
     remove.addEventListener("click", () => deleteChannel(channel));
     if (["Twitch", "Kick"].includes(channel.platform)) {
+      if (localStorage.getItem(KICK_SESSION_KEY)) {
+        const settings = document.createElement("div");
+        settings.className = "notification-settings";
+        const prefs = notificationPreferences.get(String(channel.id)) || { notify_live: true, notify_category: false };
+        [
+          { key: "notify_live", label: "Начало стрима" },
+          { key: "notify_category", label: "Смена категории" }
+        ].forEach(item => {
+          const setting = document.createElement("label");
+          setting.className = "notification-option";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = Boolean(prefs[item.key]);
+          checkbox.addEventListener("change", () => saveNotificationPreference(channel, item.key, checkbox.checked));
+          const caption = document.createElement("span");
+          caption.textContent = item.label;
+          setting.append(checkbox, caption);
+          settings.append(setting);
+        });
+        actions.append(settings);
+      }
       const multiAdd = document.createElement("button");
       multiAdd.className = "icon-button multi-add";
       multiAdd.type = "button";
@@ -683,6 +706,51 @@ async function updateNotificationsLabel() {
   }
 }
 const PUSH_FUNCTION_URL = SUPABASE_URL + "/functions/v1/streamhub-push";
+async function pushAccountAction(action, payload = {}) {
+  const session = (() => { try { return JSON.parse(localStorage.getItem(KICK_SESSION_KEY) || "null"); } catch { return null; } })();
+  if (!session?.access_token) throw new Error("Войди через Kick.");
+  const response = await fetch(PUSH_FUNCTION_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Ошибка настроек уведомлений");
+  return result;
+}
+async function loadNotificationPreferences() {
+  if (!localStorage.getItem(KICK_SESSION_KEY)) {
+    notificationPreferences.clear();
+    return;
+  }
+  try {
+    const result = await pushAccountAction("preferences_get");
+    notificationPreferences.clear();
+    for (const item of result.preferences || []) {
+      notificationPreferences.set(String(item.channel_id), {
+        notify_live: item.notify_live !== false,
+        notify_category: item.notify_category === true
+      });
+    }
+  } catch (error) {
+    console.error("Notification preferences load failed:", error);
+  }
+  render();
+}
+async function saveNotificationPreference(channel, key, enabled) {
+  const id = String(channel.id);
+  const previous = notificationPreferences.get(id) || { notify_live: true, notify_category: false };
+  const next = { ...previous, [key]: enabled };
+  notificationPreferences.set(id, next);
+  render();
+  try {
+    await pushAccountAction("preferences_update", { channel_id: id, preference: key, enabled });
+  } catch (error) {
+    notificationPreferences.set(id, previous);
+    render();
+    alert("Не удалось сохранить настройку уведомлений: " + error.message);
+  }
+}
 const VAPID_PUBLIC_KEY = "BPtfbscRlYapKXWStNIl7L6XerypeKOmqBXbE5juPz5XjYDc4lKTindOFnsdZUyZu28B2u_22x1diGPN6NF8_LU";
 function urlBase64ToUint8Array(value) {
   const padding = "=".repeat((4 - value.length % 4) % 4);
