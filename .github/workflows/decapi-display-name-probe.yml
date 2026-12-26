@@ -1,0 +1,43 @@
+name: DecAPI display_name probe
+
+on:
+  push:
+    branches:
+      - test-decapi-display-name
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe DecAPI endpoints using a real Twitch ID
+        shell: bash
+        run: |
+          set -u
+          echo "Resolve a known Twitch login to an ID through DecAPI"
+          ID_RESPONSE="$(curl -sS -L --max-time 20 -w '\nHTTP_STATUS:%{http_code}' 'https://decapi.me/twitch/id/decicus' || true)"
+          printf '%s\n' "$ID_RESPONSE"
+          ID="$(printf '%s' "$ID_RESPONSE" | sed '/HTTP_STATUS:/d' | tr -d '\r\n ')"
+          if ! [[ "$ID" =~ ^[0-9]+$ ]]; then
+            echo "Could not obtain a numeric Twitch ID; stopping."
+            exit 1
+          fi
+          echo "Resolved Twitch ID: $ID"
+          probe() {
+            LABEL="$1"
+            URL="$2"
+            echo
+            echo "===== $LABEL ====="
+            curl -sS -L --max-time 20 -H 'Accept: application/json' -w '\nHTTP_STATUS:%{http_code}\nCONTENT_TYPE:%{content_type}\n' "$URL" || true
+          }
+          probe "avatar by ID (documented id=true)" "https://decapi.me/twitch/avatar/$ID?id=true"
+          probe "creation by ID (documented id=true)" "https://decapi.me/twitch/creation/$ID?id=true"
+          probe "accountage by ID (documented id=true)" "https://decapi.me/twitch/accountage/$ID?id=true"
+          probe "possible user route" "https://decapi.me/twitch/user/$ID?id=true"
+          probe "possible name route" "https://decapi.me/twitch/name/$ID?id=true"
+          probe "possible display_name route" "https://decapi.me/twitch/display_name/$ID?id=true"
+          probe "possible displayname route" "https://decapi.me/twitch/displayname/$ID?id=true"
+          probe "possible username route" "https://decapi.me/twitch/username/$ID?id=true"
