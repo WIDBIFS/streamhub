@@ -188,7 +188,17 @@ async function loadPublicStats() {
     if (!response.ok) throw new Error("Stats request failed: " + response.status);
     const result = await response.json();
     const userCount = document.getElementById("userCount");
-    if (userCount) userCount.textContent = Number.isFinite(result.viewers) ? Number(result.viewers).toLocaleString("ru-RU") : "—";
+    if (userCount) {
+      if (localStorage.getItem(KICK_SESSION_KEY)) {
+        const ownViewers = channels.reduce((sum, channel) => {
+          const details = channelDetails.get(channel.url);
+          return sum + (details?.isLive && Number.isFinite(details.viewers) ? Math.max(0, Number(details.viewers)) : 0);
+        }, 0);
+        userCount.textContent = ownViewers.toLocaleString("ru-RU");
+      } else {
+        userCount.textContent = Number.isFinite(result.viewers) ? Number(result.viewers).toLocaleString("ru-RU") : "—";
+      }
+    }
     if (!localStorage.getItem(KICK_SESSION_KEY)) {
       document.getElementById("totalCount").textContent = Number.isFinite(result.streamers) ? result.streamers : "—";
       document.getElementById("onlineCount").textContent = Number.isFinite(result.online) ? result.online : "—";
