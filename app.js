@@ -370,7 +370,6 @@ function render() {
     document.getElementById("userCount").textContent = totalViewers.toLocaleString("ru-RU");
   }
   document.getElementById("onlineStat").classList.remove("hidden");
-  document.getElementById("resultsLabel").textContent = visible.length + (visible.length === 1 ? " канал" : visible.length < 5 ? " канала" : " каналов");
   emptyState.classList.toggle("hidden", visible.length > 0);
   renderMultiStream();
   document.getElementById("emptyTitle").textContent = channels.length && !visible.length ? "Ничего не найдено" : "Здесь пока пусто";
@@ -412,10 +411,8 @@ function getMultiEmbed(channel) {
 }
 function renderMultiStream() {
   const root = document.getElementById("multiStreamGrid");
-  const count = document.getElementById("multiStreamCount");
-  if (!root || !count) return;
+  if (!root) return;
   const selected = multiStreamIds.map(id => channels.find(channel => String(channel.id) === id)).filter(Boolean);
-  count.textContent = selected.length + (selected.length === 1 ? " стрим" : selected.length < 5 ? " стрима" : " стримов");
   const renderedIds = Array.from(root.children, card => card.dataset.channelId);
   const selectedIds = selected.map(channel => String(channel.id));
   if (renderedIds.length === selectedIds.length && renderedIds.every((id, index) => id === selectedIds[index])) {
