@@ -244,6 +244,7 @@ function render() {
     avatar.append(avatarImage);
     const info = document.createElement("div");
     info.className = "streamer-info";
+    const details = channelDetails.get(channel.url);
     const name = document.createElement("div");
     name.className = "streamer-name";
     name.textContent = details?.displayName || channel.name;
@@ -251,7 +252,6 @@ function render() {
     platform.className = "streamer-platform";
     platform.textContent = channel.platform;
     info.append(name, platform);
-    const details = channelDetails.get(channel.url);
     const liveDetails = document.createElement("div");
     liveDetails.className = "streamer-live-details" + (details?.isLive ? "" : " hidden");
     const detailMeta = document.createElement("div");
