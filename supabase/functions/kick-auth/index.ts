@@ -173,7 +173,7 @@ Deno.serve(async (req) => {
             if (!response.ok) throw new Error("Twitch metadata request failed");
             return (await response.text()).trim();
           }));
-          const offline = /\\bis offline\\b|STREAMHUB_OFFLINE|offline/i.test(values[0]);
+          const offline = /\bis offline\b|STREAMHUB_OFFLINE|offline/i.test(values[0]);
           const viewers = offline ? null : Number(values[0].replace(/[^0-9]/g, ""));
           const clean = (value: string) => !value || /^(error|not found|unknown|none|null)$/i.test(value) ? null : value;
           const detail: Record<string, any> = {
