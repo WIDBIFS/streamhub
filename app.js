@@ -246,7 +246,7 @@ function render() {
     info.className = "streamer-info";
     const name = document.createElement("div");
     name.className = "streamer-name";
-    name.textContent = channel.name;
+    name.textContent = details?.displayName || channel.name;
     const platform = document.createElement("div");
     platform.className = "streamer-platform";
     platform.textContent = channel.platform;
