@@ -1,0 +1,15 @@
+name: Twitch GQL check
+on:
+  push:
+    paths:
+      - ".github/workflows/twitch-gql-check.yml"
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Twitch GQL
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 20 'https://gql.twitch.tv/gql' \
+            -H 'Content-Type: application/json' \
+            -H 'Client-ID: kimne78kx3ncx6brgo4mv6wki5h1ko' \
+            --data-binary '{"query":"query UserByLogin($login: String!) { user(login: $login) { id login displayName } }","variables":{"login":"twitchdev"}}'
