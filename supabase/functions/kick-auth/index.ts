@@ -96,14 +96,36 @@ Deno.serve(async (req) => {
             const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
             const data = await response.json();
             if (!response.ok || !Array.isArray(data.data)) throw new Error(data.message || "Kick channels API failed");
+            const channelBySlug = new Map<string, any>();
             for (const channel of data.data) {
               const slug = String(channel.slug || "").toLowerCase();
+              channelBySlug.set(slug, channel);
               details["Kick:" + slug] = {
                 isLive: channel.stream?.is_live === true,
                 viewers: channel.stream?.is_live === true && Number.isFinite(channel.stream?.viewer_count) ? channel.stream.viewer_count : null,
                 category: channel.stream?.is_live === true ? (channel.category?.name || null) : null,
                 title: channel.stream?.is_live === true ? (channel.stream_title || channel.stream?.title || null) : null
               };
+            }
+            // Resolve the public display name (including its original capitalization) via Kick Users API.
+            const userIds = [...new Set(data.data.map((channel: any) => channel.broadcaster_user_id).filter((id: any) => id != null).map((id: any) => String(id)))];
+            if (userIds.length) {
+              const usersUrl = new URL("https://api.kick.com/public/v1/users");
+              userIds.forEach((id: string) => usersUrl.searchParams.append("id", id));
+              const usersResponse = await fetch(usersUrl, { headers: { Authorization: "Bearer " + token } });
+              const usersData = await usersResponse.json();
+              if (usersResponse.ok && Array.isArray(usersData.data)) {
+                const displayNames = new Map<string, string>();
+                for (const user of usersData.data) {
+                  if (user.user_id != null && typeof user.name === "string" && user.name.trim()) {
+                    displayNames.set(String(user.user_id), user.name.trim());
+                  }
+                }
+                for (const [slug, channel] of channelBySlug) {
+                  const displayName = displayNames.get(String(channel.broadcaster_user_id));
+                  if (displayName) details["Kick:" + slug].displayName = displayName;
+                }
+              }
             }
           }
         } catch (error) {
