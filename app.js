@@ -183,7 +183,15 @@ function render() {
   const visible = channels.filter(channel =>
     (activePlatform === "all" || channel.platform === activePlatform) &&
     (channel.name.toLocaleLowerCase("ru").includes(query) || channel.platform.toLocaleLowerCase("ru").includes(query))
-  );
+  ).sort((a, b) => {
+    const isOnline = channel => {
+      const id = String(channel.id);
+      const currentStatus = channelStatuses.get(id);
+      const displayedStatus = currentStatus === "checking" ? lastConfirmedStatuses.get(id) : currentStatus;
+      return displayedStatus === "online";
+    };
+    return Number(isOnline(b)) - Number(isOnline(a));
+  });
   grid.replaceChildren();
   visible.forEach(channel => {
     const card = document.createElement("article");
