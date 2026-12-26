@@ -219,6 +219,7 @@ Deno.serve(async (req) => {
       }
       const channels = [...unique.values()];
       let online = 0;
+      let viewers = 0;
       const kick = channels.filter((c) => c.platform === "kick");
       if (kick.length) {
         try {
@@ -230,7 +231,9 @@ Deno.serve(async (req) => {
             const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
             const data = await response.json();
             if (response.ok && Array.isArray(data.data)) {
-              online += data.data.filter((c: any) => c?.stream?.is_live === true).length;
+              const liveChannels = data.data.filter((c: any) => c?.stream?.is_live === true);
+              online += liveChannels.length;
+              viewers += liveChannels.reduce((sum: number, c: any) => sum + (Number.isFinite(c?.stream?.viewer_count) ? Math.max(0, c.stream.viewer_count) : 0), 0);
             }
           }
         } catch (error) {
@@ -240,16 +243,23 @@ Deno.serve(async (req) => {
       const twitch = channels.filter((c) => c.platform === "twitch");
       const twitchResults = await Promise.all(twitch.map(async (channel) => {
         try {
-          const response = await fetch("https://decapi.me/twitch/uptime/" + encodeURIComponent(channel.slug) + "?offline_msg=STREAMHUB_OFFLINE");
-          if (!response.ok) return false;
-          const result = (await response.text()).trim();
-          return !!result && !/STREAMHUB_OFFLINE| is offline|offline|error|bad request|not found/i.test(result);
+          const [uptimeResponse, viewersResponse] = await Promise.all([
+            fetch("https://decapi.me/twitch/uptime/" + encodeURIComponent(channel.slug) + "?offline_msg=STREAMHUB_OFFLINE"),
+            fetch("https://decapi.me/twitch/viewercount/" + encodeURIComponent(channel.slug))
+          ]);
+          if (!uptimeResponse.ok || !viewersResponse.ok) return { online: false, viewers: 0 };
+          const uptime = (await uptimeResponse.text()).trim();
+          const rawViewers = (await viewersResponse.text()).trim();
+          const isLive = !!uptime && !/STREAMHUB_OFFLINE| is offline|offline|error|bad request|not found/i.test(uptime);
+          const count = Number(rawViewers.replace(/[^0-9]/g, ""));
+          return { online: isLive, viewers: isLive && Number.isFinite(count) ? Math.max(0, count) : 0 };
         } catch {
-          return false;
+          return { online: false, viewers: 0 };
         }
       }));
-      online += twitchResults.filter(Boolean).length;
-      return json({ users: userIds.size, streamers: channels.length, online });
+      online += twitchResults.filter((item) => item.online).length;
+      viewers += twitchResults.reduce((sum, item) => sum + item.viewers, 0);
+      return json({ users: userIds.size, streamers: channels.length, online, viewers });
     }
 
     if (action === "refresh_kick_token") {
