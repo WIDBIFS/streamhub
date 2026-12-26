@@ -5,29 +5,12 @@ let channels = [];
 let activePlatform = "all";
 let remoteReady = false;
 const lastConfirmedStatuses = new Map();
-function sendStreamOnlineNotification(channel) {
-  if (!channel || !("Notification" in window) || Notification.permission !== "granted") return;
-  const notification = new Notification(channel.name + " вышел в эфир", {
-    body: channel.platform + " — стрим начался",
-    icon: channelAvatars.get(channel.url) || undefined,
-    tag: "streamhub-" + channel.id,
-    renotify: false
-  });
-  notification.onclick = () => {
-    window.focus();
-    window.open(channel.url, "_blank", "noopener,noreferrer");
-    notification.close();
-  };
-}
 const channelStatuses = new Proxy(new Map(), {
   get(target, property) {
     if (property === "set") return (id, status) => {
       const key = String(id);
       if (status === "online" || status === "offline") {
         const previous = lastConfirmedStatuses.get(key);
-        if (previous === "offline" && status === "online") {
-          sendStreamOnlineNotification(channels.find(channel => String(channel.id) === key));
-        }
         lastConfirmedStatuses.set(key, status);
       }
       target.set(key, status);
